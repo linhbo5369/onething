@@ -14,6 +14,7 @@ class InMemoryStore:
         self.sessions: dict[str, LearningSession] = {}
 
         self.practice_states: dict[str, dict[str, Any]] = {}
+        self.practice_state_versions: dict[str, tuple[str, int]] = {}
 
         self.records: dict[str, ProofOfLearning] = {}
 
@@ -73,14 +74,24 @@ class InMemoryStore:
         self,
         session_id: str,
         initial_state: dict[str, Any],
+        challenge_id: str | None = None,
+        goal_version: int | None = None,
     ) -> None:
         if session_id not in self.sessions:
             raise KeyError("Session not found")
 
-        if session_id not in self.practice_states:
-            self.practice_states[session_id] = deepcopy(
-                initial_state
+        version = (challenge_id, goal_version)
+        if (
+            session_id not in self.practice_states
+            or (
+                challenge_id is not None
+                and goal_version is not None
+                and self.practice_state_versions.get(session_id) != version
             )
+        ):
+            self.practice_states[session_id] = deepcopy(initial_state)
+            if challenge_id is not None and goal_version is not None:
+                self.practice_state_versions[session_id] = version
 
     def get_practice_state(
         self, session_id: str
@@ -92,15 +103,31 @@ class InMemoryStore:
 
         return deepcopy(state)
 
+    def get_practice_state_for_version(
+        self,
+        session_id: str,
+        initial_state: dict[str, Any],
+        challenge_id: str,
+        goal_version: int,
+    ) -> dict[str, Any]:
+        version = (challenge_id, goal_version)
+        if self.practice_state_versions.get(session_id) != version:
+            return deepcopy(initial_state)
+        return deepcopy(self.practice_states[session_id])
+
     def save_practice_state(
         self,
         session_id: str,
         state: dict[str, Any],
+        challenge_id: str | None = None,
+        goal_version: int | None = None,
     ) -> None:
         if session_id not in self.sessions:
             raise KeyError("Session not found")
 
         self.practice_states[session_id] = deepcopy(state)
+        if challenge_id is not None and goal_version is not None:
+            self.practice_state_versions[session_id] = (challenge_id, goal_version)
 
     # =========================
     # Proof of Learning
@@ -157,6 +184,7 @@ class InMemoryStore:
         self.contracts.clear()
         self.sessions.clear()
         self.practice_states.clear()
+        self.practice_state_versions.clear()
         self.records.clear()
         self.hint_history.clear()
 
