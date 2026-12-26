@@ -1,10 +1,14 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api } from '../../shared/api/client'
+import { useNavigate } from 'react-router-dom'
+import { useDiscoveryFlow } from './DiscoveryFlowContext'
+import { api, ApiRequestError } from '../../shared/api/client'
 import type {
   DiscoverRequest,
   DiscoverResponse,
   KnowledgeLevel,
+  ContractResponse,
+  DiscoveryOption,
 } from '../../shared/api/types'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
@@ -21,9 +25,19 @@ const knowledgeLevels: { value: KnowledgeLevel; label: string }[] = [
 const durations = [15, 30, 45, 60]
 
 export function HomePage() {
-  const [topic, setTopic] = useState('')
-  const [knowledgeLevel, setKnowledgeLevel] = useState<KnowledgeLevel>('unknown')
-  const [duration, setDuration] = useState(30)
+  const navigate = useNavigate()
+
+  const {
+    topic,
+    setTopic,
+    knowledgeLevel,
+    setKnowledgeLevel,
+    durationMinutes: duration,
+    setDurationMinutes: setDuration,
+    setSelectedOption,
+    setDiagnosis,
+    setContractResponse,
+  } = useDiscoveryFlow()
   const [result, setResult] = useState<DiscoverResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -43,6 +57,9 @@ export function HomePage() {
     setLoading(true)
     setError('')
     setResult(null)
+    setSelectedOption(null)
+    setDiagnosis(null)
+    setContractResponse(null)
 
     const request: DiscoverRequest = {
       topic: normalizedTopic,
@@ -55,6 +72,43 @@ export function HomePage() {
       setResult(response)
     } catch {
       setError('We couldn’t load learning options right now. Your choices are saved—try again.')
+    } finally {
+      submitting.current = false
+      setLoading(false)
+    }
+  }
+
+  async function chooseGoal(option: DiscoveryOption) {
+    if (submitting.current) return
+
+    submitting.current = true
+    setLoading(true)
+    setError('')
+    setSelectedOption(option)
+    setDiagnosis(null)
+    setContractResponse(null)
+
+    try {
+      const response = await api.post<ContractResponse>('/contract', {
+        topic: topic.trim(),
+        learning_outcome: option.learning_outcome,
+        time_budget_minutes: duration,
+        mastery_estimates: {},
+      })
+
+      if (response.challenge.type !== 'mcq') {
+        setError('This assessment is not supported yet. Please try again.')
+        return
+      }
+
+      setContractResponse(response)
+      navigate('/contract')
+    } catch (failure) {
+      setError(
+        failure instanceof ApiRequestError
+          ? failure.message
+          : 'Unable to generate your contract. Please try again.',
+      )
     } finally {
       submitting.current = false
       setLoading(false)
@@ -160,6 +214,13 @@ export function HomePage() {
                 </div>
                 <p className="text-on-surface-variant">{option.description}</p>
                 <p><span className="font-semibold">You’ll learn:</span> {option.learning_outcome}</p>
+
+                <Button
+                  onClick={() => chooseGoal(option)}
+                  disabled={loading}
+                >
+                  {loading ? 'Working...' : 'Choose this goal'}
+                </Button>
               </Card>
             ))}
           </div>

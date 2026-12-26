@@ -2,6 +2,7 @@ import { NavLink, Route, Routes } from 'react-router-dom'
 import { BookOpen, Compass, FileCheck2, Lightbulb } from 'lucide-react'
 import { HomePage } from './features/discovery/HomePage'
 import { DiscoveryFlowProvider } from './features/discovery/DiscoveryFlowContext'
+import { ContractPage } from './features/discovery/ContractPage'
 
 type WorkspacePage = {
   title: string
@@ -86,7 +87,7 @@ function App() {
         </header>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/contract" element={<Workspace page={pages.contract} />} />
+          <Route path="/contract" element={<ContractPage />} />
           <Route path="/learn" element={<Workspace page={pages.learn} />} />
           <Route path="/record" element={<Workspace page={pages.record} />} />
           <Route path="*" element={<Workspace page={pages.discovery} />} />
