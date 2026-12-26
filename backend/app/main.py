@@ -1,5 +1,3 @@
-import os
-
 from fastapi import FastAPI
 from fastapi.routing import APIRouter
 
@@ -7,17 +5,15 @@ from app.discovery.router import router as discovery_router
 from app.evidence.router import router as evidence_router
 from app.learning.router import router as learning_router
 from app.security import LLMRateLimitMiddleware, RateLimitConfig, SlidingWindowRateLimiter
-
-
-def _deployment_security_enabled() -> bool:
-    raw_value = os.getenv("DEPLOYMENT_SECURITY_ENABLED", "false").strip().lower()
-    if raw_value not in {"true", "false"}:
-        raise ValueError("DEPLOYMENT_SECURITY_ENABLED must be 'true' or 'false'")
-    return raw_value == "true"
+from app.security.concurrency import (
+    deployment_security_enabled,
+    max_concurrent_requests_from_environment,
+)
 
 
 app = FastAPI(title="onething API")
-if _deployment_security_enabled():
+if deployment_security_enabled():
+    max_concurrent_requests_from_environment()
     app.add_middleware(
         LLMRateLimitMiddleware,
         limiter=SlidingWindowRateLimiter(RateLimitConfig.from_environment()),
