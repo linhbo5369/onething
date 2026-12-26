@@ -100,3 +100,10 @@ async def assess(request: AssessmentRequest):
     session.evidence_ids.extend(item.evidence_id for item in evidence)
     store.save_session(session)
     return proof
+
+@router.get("/record/{record_id}", response_model=ProofOfLearning)
+async def get_record(record_id: str):
+    record = store.get_record(record_id)
+    if record is None:
+        return assessment_error(404, "record_not_found", "Proof record not found.")
+    return record

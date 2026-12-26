@@ -80,6 +80,11 @@ def test_correct_mcq_persists_proof_and_links_evidence(mcq_session):
     assert response.status_code == 200, response.text
 
     proof = response.json()
+    with TestClient(app) as reader:
+        reopened = reader.get(f"/api/record/{proof['record_id']}")
+
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json() == proof
     assert proof["status"] == "passed"
     assert proof["session_id"] == mcq_session.session_id
     assert proof["challenge_id"] == mcq_session.challenge.challenge_id
@@ -180,3 +185,10 @@ def test_stale_assessment_returns_conflict_without_saving(mcq_session, submitted
     saved_session = store.get_session(mcq_session.session_id)
     assert saved_session is not None
     assert saved_session.evidence_ids == evidence_ids_before
+
+def test_get_unknown_proof_returns_not_found():
+    with TestClient(app) as client:
+        response = client.get("/api/record/nonexistent-proof")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "record_not_found"
