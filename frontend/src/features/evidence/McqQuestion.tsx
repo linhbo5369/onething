@@ -2,6 +2,25 @@ type McqQuestionProps = {
     question: string
 }
 
+function renderInlineCode(text: string) {
+    const parts = text.split(/(`[^`\r\n]+`)/g)
+
+    return parts.map((part, index) => {
+        if (index % 2 === 1) {
+            return (
+                <code
+                    key={index}
+                    className="break-words rounded-md bg-surface-container px-1.5 py-0.5 font-mono text-[0.85em] font-medium text-on-surface"
+                >
+                    {part.slice(1, -1)}
+                </code>
+            )
+        }
+
+        return part
+    })
+}
+
 export function McqQuestion({ question }: McqQuestionProps) {
     const parts = question.split(
         /```([a-zA-Z0-9_+#.-]*)[ \t]*\r?\n([\s\S]*?)```/g,
@@ -46,7 +65,7 @@ export function McqQuestion({ question }: McqQuestionProps) {
                         key={index}
                         className="block whitespace-pre-wrap break-words"
                     >
-                        {part.trim()}
+                        {renderInlineCode(part.trim())}
                     </span>
                 )
             })}

@@ -112,3 +112,72 @@ it('preserves an incomplete code fence as plain text', () => {
     expect(container.querySelector('code')).toBeNull()
     expect(container.textContent).toBe(question)
 })
+
+it('renders inline code without raw backticks', () => {
+    const { container } = render(
+        <McqQuestion question="What does `git status` do?" />,
+    )
+
+    expect(container.querySelector('code')?.textContent)
+        .toBe('git status')
+
+    expect(container.textContent)
+        .toBe('What does git status do?')
+})
+
+it('supports multiple inline code spans', () => {
+    const { container } = render(
+        <McqQuestion question="Compare `git add` and `git commit`." />,
+    )
+
+    const blocks = container.querySelectorAll('code')
+
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].textContent).toBe('git add')
+    expect(blocks[1].textContent).toBe('git commit')
+})
+
+it('supports inline and fenced code in the same question', () => {
+    const question = [
+        'What does `print()` output?',
+        '```python',
+        'print(2 + 3)',
+        '```',
+    ].join('\n')
+
+    const { container } = render(
+        <McqQuestion question={question} />,
+    )
+
+    const blocks = container.querySelectorAll('code')
+
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].textContent).toBe('print()')
+    expect(blocks[1].textContent).toBe('print(2 + 3)')
+})
+
+it('preserves backticks inside fenced code', () => {
+    const source = 'const message = `Hello`;'
+
+    const { container } = render(
+        <McqQuestion
+            question={'```javascript\n' + source + '\n```'}
+        />,
+    )
+
+    expect(container.querySelectorAll('code')).toHaveLength(1)
+
+    expect(container.querySelector('code')?.textContent)
+        .toBe(source)
+})
+
+it('preserves an unmatched inline backtick as text', () => {
+    const question = 'What does `git status do?'
+
+    const { container } = render(
+        <McqQuestion question={question} />,
+    )
+
+    expect(container.querySelector('code')).toBeNull()
+    expect(container.textContent).toBe(question)
+})
