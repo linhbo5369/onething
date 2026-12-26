@@ -80,32 +80,89 @@ function McqForm(props: McqChallengeProps) {
 
     return (
         <form
+            className="flex min-w-0 flex-col gap-4 rounded-gadget bg-surface-container p-4 sm:p-6"
             onSubmit={event => {
                 event.preventDefault()
                 void handleSubmit()
             }}
         >
-            <fieldset disabled={submitting || stale}>
-                <legend>{props.question}</legend>
-                {props.options.map(option => (
-                    <label key={option.option_id} style={{ display: 'block' }}>
-                        <input
-                            type="radio"
-                            name="mcq-answer"
-                            value={option.option_id}
-                            checked={selectedId === option.option_id}
-                            onChange={() => setSelectedId(option.option_id)}
-                        />
-                        {' '}{option.text}
-                    </label>
-                ))}
-            </fieldset>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-xl font-bold text-on-surface">
+                    Knowledge Check
+                </h2>
 
-            <button type="submit" disabled={!selectedId || submitting || stale}>
-                {submitting ? 'Submitting…' : 'Submit answer'}
+                <span className="rounded-pill bg-pastel-aqua px-3 py-1 text-xs font-semibold text-on-pastel-aqua">
+                    MCQ
+                </span>
+            </div>
+
+            <div className="min-w-0 rounded-tile bg-surface-container-lowest p-4 sm:p-5">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+                    Select one answer
+                </p>
+
+                <fieldset
+                    disabled={submitting || stale}
+                    className="grid min-w-0 gap-3"
+                >
+                    <legend className="mb-4 break-words font-display text-lg font-semibold leading-relaxed text-on-surface">
+                        {props.question}
+                    </legend>
+
+                    {props.options.map((option, index) => (
+                        <label
+                            key={option.option_id}
+                            className={`relative flex min-w-0 items-center gap-3 rounded-tile p-3 transition-colors sm:p-4 ${submitting || stale
+                                    ? 'cursor-not-allowed opacity-60'
+                                    : 'cursor-pointer'
+                                } ${selectedId === option.option_id
+                                    ? 'bg-secondary-container text-on-secondary-container'
+                                    : 'bg-surface-container-low text-on-surface hover:bg-pastel-butter'
+                                }`}
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${selectedId === option.option_id
+                                        ? 'bg-secondary text-on-secondary'
+                                        : 'bg-surface-container-lowest text-on-surface-variant'
+                                    }`}
+                            >
+                                {String.fromCharCode(65 + index)}
+                            </span>
+
+                            <span className="min-w-0 flex-1 break-words text-sm font-medium leading-relaxed">
+                                {option.text}
+                            </span>
+
+                            <input
+                                type="radio"
+                                name="mcq-answer"
+                                value={option.option_id}
+                                checked={selectedId === option.option_id}
+                                onChange={() => setSelectedId(option.option_id)}
+                                className="size-5 shrink-0 accent-secondary"
+                            />
+                        </label>
+                    ))}
+                </fieldset>
+            </div>
+
+            {error && (
+                <p
+                    role="alert"
+                    className="break-words rounded-tile bg-error-container p-3 text-sm text-error"
+                >
+                    {error}
+                </p>
+            )}
+
+            <button
+                type="submit"
+                disabled={!selectedId || submitting || stale}
+                className="min-h-12 w-full rounded-pill bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-on-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
+            >
+                {submitting ? 'Submitting…' : 'Finish & View Proof'}
             </button>
-
-            {error && <p role="alert">{error}</p>}
         </form>
     )
 }
