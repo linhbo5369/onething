@@ -333,3 +333,146 @@ it('allows changing the selected answer before submission', async () => {
         }),
     ).toBeTruthy()
 })
+
+it.each(['not_yet', 'partial'] as const)(
+    'allows retry after %s and completes after a correct answer',
+    async (status) => {
+        const failedProof: ProofOfLearning = {
+            ...proof,
+            record_id: 'record-failed',
+            status,
+            evidence: [
+                {
+                    ...proof.evidence[0],
+                    evidence_id: 'evidence-failed',
+                    passed: false,
+                    feedback: 'Stack follows LIFO, not FIFO.',
+                },
+            ],
+        }
+
+        const onAssessed = vi.fn()
+
+        vi.mocked(submitMcq)
+            .mockResolvedValueOnce(failedProof)
+            .mockResolvedValueOnce(proof)
+
+        render(
+            <McqChallenge
+                {...props}
+                onAssessed={onAssessed}
+            />,
+        )
+
+        fireEvent.click(
+            screen.getByRole('radio', {
+                name: 'Stack',
+            }),
+        )
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Finish & View Proof',
+            }),
+        )
+
+        expect(
+            await screen.findByText(
+                'Stack follows LIFO, not FIFO.',
+            ),
+        ).toBeTruthy()
+
+        expect(submitMcq).toHaveBeenCalledTimes(1)
+
+        expect(submitMcq).toHaveBeenNthCalledWith(1, {
+            session_id: props.sessionId,
+            challenge_id: props.challengeId,
+            goal_version: props.goalVersion,
+            selected_option_id: 'a',
+        })
+
+        expect(onAssessed).toHaveBeenCalledTimes(1)
+
+        expect(onAssessed).toHaveBeenNthCalledWith(
+            1,
+            failedProof,
+        )
+
+        const retry = screen.getByRole('button', {
+            name: 'Try again',
+        })
+
+        fireEvent.click(retry)
+
+        expect(
+            screen.queryByText(
+                'Stack follows LIFO, not FIFO.',
+            ),
+        ).toBeNull()
+
+        expect(
+            screen.queryByRole('alert'),
+        ).toBeNull()
+
+        const stack = screen.getByRole<HTMLInputElement>(
+            'radio',
+            { name: 'Stack' },
+        )
+
+        const queue = screen.getByRole<HTMLInputElement>(
+            'radio',
+            { name: 'Queue' },
+        )
+
+        const submit = screen.getByRole<HTMLButtonElement>(
+            'button',
+            { name: 'Finish & View Proof' },
+        )
+
+        expect(stack.checked).toBe(false)
+        expect(queue.checked).toBe(false)
+        expect(submit.disabled).toBe(true)
+
+        expect(submitMcq).toHaveBeenCalledTimes(1)
+        expect(onAssessed).toHaveBeenCalledTimes(1)
+
+        fireEvent.click(queue)
+
+        expect(queue.checked).toBe(true)
+        expect(submit.disabled).toBe(false)
+
+        fireEvent.click(submit)
+
+        expect(
+            await screen.findByText(
+                'Queue follows FIFO.',
+            ),
+        ).toBeTruthy()
+
+        expect(
+            screen.getByText('Outcome: Passed'),
+        ).toBeTruthy()
+
+        expect(
+            screen.queryByRole('button', {
+                name: 'Try again',
+            }),
+        ).toBeNull()
+
+        expect(submitMcq).toHaveBeenCalledTimes(2)
+
+        expect(submitMcq).toHaveBeenNthCalledWith(2, {
+            session_id: props.sessionId,
+            challenge_id: props.challengeId,
+            goal_version: props.goalVersion,
+            selected_option_id: 'b',
+        })
+
+        expect(onAssessed).toHaveBeenCalledTimes(2)
+
+        expect(onAssessed).toHaveBeenNthCalledWith(
+            2,
+            proof,
+        )
+    },
+)

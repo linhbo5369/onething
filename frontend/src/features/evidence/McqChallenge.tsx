@@ -67,17 +67,49 @@ function McqForm(props: McqChallengeProps) {
         }
     }
 
+    function handleRetry() {
+        setProof(null)
+        setSelectedId('')
+        setError('')
+    }
+
     if (proof) {
         return (
-            <ProofDetails
-                proof={proof}
-                contract={{
-                    session_id: props.sessionId,
-                    challenge_id: props.challengeId,
-                    goal_version: props.goalVersion,
-                    success_criteria: props.criteria,
-                }}
-            />
+            <div className="flex min-w-0 flex-col gap-4">
+                <ProofDetails
+                    proof={proof}
+                    contract={{
+                        session_id: props.sessionId,
+                        challenge_id: props.challengeId,
+                        goal_version: props.goalVersion,
+                        success_criteria: props.criteria,
+                    }}
+                />
+
+                {(proof.status === 'partial' ||
+                    proof.status === 'not_yet') && (
+                        <Card className="grid min-w-0 gap-3">
+                            <h3 className="font-display text-base font-semibold">
+                                Keep learning
+                            </h3>
+
+                            <p className="text-sm leading-relaxed text-on-surface-variant">
+                                Review the feedback above and try answering again.
+                            </p>
+
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="lg"
+                                fullWidth
+                                disabled={submitting || stale}
+                                onClick={handleRetry}
+                            >
+                                Try again
+                            </Button>
+                        </Card>
+                    )}
+            </div>
         )
     }
 
