@@ -101,6 +101,74 @@ it('locks a stale submission and clears the selection for the new goal', async (
     expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(false)
 })
 
+it('calls onAssessed once for every successful proof status', async () => {
+    const onAssessed = vi.fn()
+
+    for (const status of ['passed', 'partial', 'not_yet'] as const) {
+        const result = { ...proof, status }
+        vi.mocked(submitMcq).mockResolvedValue(result)
+        render(<McqChallenge {...props} onAssessed={onAssessed} />)
+
+        fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+
+        await screen.findByRole('heading', { name: proof.agreed_goal })
+        expect(onAssessed).toHaveBeenCalledTimes(1)
+        expect(onAssessed).toHaveBeenLastCalledWith(result)
+        cleanup()
+        onAssessed.mockClear()
+    }
+})
+
+it('ignores callback exceptions and supports assessment without a callback', async () => {
+    vi.mocked(submitMcq).mockResolvedValue(proof)
+    const onAssessed = vi.fn(() => {
+        throw new Error('consumer callback failed')
+    })
+
+    render(<McqChallenge {...props} onAssessed={onAssessed} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+
+    expect(await screen.findByRole('heading', { name: proof.agreed_goal })).toBeTruthy()
+    expect(onAssessed).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+    cleanup()
+
+    render(<McqChallenge {...props} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    expect(await screen.findByRole('heading', { name: proof.agreed_goal })).toBeTruthy()
+})
+
+it('does not call onAssessed when the assessment API rejects', async () => {
+    vi.mocked(submitMcq).mockRejectedValue(
+        new ApiRequestError('Assessment rejected.', 'invalid_answer', 422),
+    )
+    const onAssessed = vi.fn()
+    render(<McqChallenge {...props} onAssessed={onAssessed} />)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(onAssessed).not.toHaveBeenCalled()
+})
+
+it('does not lock an unrelated 409 response', async () => {
+    vi.mocked(submitMcq).mockRejectedValue(
+        new ApiRequestError('Other conflict.', 'other_conflict', 409),
+    )
+    render(<McqChallenge {...props} />)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Queue' }).closest('fieldset'))
+        .toHaveProperty('disabled', false)
+})
+
 it('displays proof feedback even when the selected answer is incorrect', async () => {
     const failedProof: ProofOfLearning = {
         ...proof,

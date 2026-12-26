@@ -12,6 +12,7 @@ type McqChallengeProps = {
     question: string
     options: readonly { option_id: string; text: string }[]
     criteria: Parameters<typeof buildProofRows>[0]
+    onAssessed?: (proof: ProofOfLearning) => void
 }
 
 function McqForm(props: McqChallengeProps) {
@@ -35,8 +36,18 @@ function McqForm(props: McqChallengeProps) {
                 selected_option_id: selectedId,
             })
             setProof(result)
+            try {
+                props.onAssessed?.(result)
+            } catch {
+                // The assessment succeeded; callback failures are consumer errors.
+            }
         } catch (cause) {
-            if (cause instanceof ApiRequestError && cause.status === 409) {
+            if (
+                cause instanceof ApiRequestError &&
+                cause.status === 409 &&
+                (cause.code === 'challenge_mismatch' ||
+                    cause.code === 'assessment_mismatch')
+            ) {
                 setStale(true)
                 setError('Your learning goal or challenge has changed. Reopen the current challenge.')
             } else {

@@ -193,14 +193,120 @@ it('submits assessment without client-side grading data', async () => {
     }))
 
     expect(
-        await screen.findByText('Result: passed'),
+        await screen.findByRole('heading', { name: 'Proof of learning' }),
     ).toBeTruthy()
+    expect(screen.getByText('Outcome: Passed')).toBeTruthy()
+    expect(screen.getByText('Criterion satisfied.')).toBeTruthy()
 
     expect(submitGitAssessment).toHaveBeenCalledWith({
         session_id: 'session-1',
         challenge_id: 'git_selective_commit',
         goal_version: 1,
     })
+})
+
+it('calls onAssessed once for every successful proof status', async () => {
+    const onAssessed = vi.fn()
+    const statuses = ['passed', 'partial', 'not_yet'] as const
+
+    for (const status of statuses) {
+        vi.mocked(submitGitAction).mockResolvedValue(response())
+        const proof = {
+            record_id: `record-${status}`,
+            session_id: props.sessionId,
+            challenge_id: props.challengeId,
+            goal_version: props.goalVersion,
+            agreed_goal: 'Commit only README.md.',
+            status,
+            created_at: '2026-12-26T00:00:00Z',
+            evidence: [],
+        }
+        vi.mocked(submitGitAssessment).mockResolvedValue(proof)
+
+        render(<GitSandbox {...props} onAssessed={onAssessed} />)
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Submit assessment',
+        }))
+
+        await waitFor(() => expect(onAssessed).toHaveBeenCalledTimes(1))
+        expect(onAssessed).toHaveBeenLastCalledWith(proof)
+        cleanup()
+        onAssessed.mockClear()
+    }
+})
+
+it('does not call onAssessed when assessment fails and works without the callback', async () => {
+    vi.mocked(submitGitAction).mockResolvedValue(response())
+    vi.mocked(submitGitAssessment).mockRejectedValue(
+        new ApiRequestError('Assessment rejected.', 'invalid_assessment', 422),
+    )
+    const onAssessed = vi.fn()
+
+    render(<GitSandbox {...props} onAssessed={onAssessed} />)
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Submit assessment',
+    }))
+
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(onAssessed).not.toHaveBeenCalled()
+    cleanup()
+
+    vi.mocked(submitGitAssessment).mockResolvedValue({
+        record_id: 'record-no-callback',
+        session_id: props.sessionId,
+        challenge_id: props.challengeId,
+        goal_version: props.goalVersion,
+        agreed_goal: 'Commit only README.md.',
+        status: 'partial',
+        created_at: '2026-12-26T00:00:00Z',
+        evidence: [],
+    })
+
+    render(<GitSandbox {...props} />)
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Submit assessment',
+    }))
+    expect(await screen.findByText('Outcome: Partially achieved')).toBeTruthy()
+})
+
+it('locks stale Git challenges and unlocks when any challenge version input changes', async () => {
+    vi.mocked(submitGitAction).mockResolvedValue(response())
+    vi.mocked(submitGitAssessment).mockRejectedValue(
+        new ApiRequestError('Stale challenge.', 'challenge_mismatch', 409),
+    )
+    const view = render(<GitSandbox {...props} />)
+
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Submit assessment',
+    }))
+    expect((await screen.findByRole('alert')).textContent).toContain(
+        'Reopen the current challenge',
+    )
+    expect(screen.getByRole('button', { name: 'Submit assessment' }).closest('fieldset'))
+        .toHaveProperty('disabled', true)
+
+    view.rerender(<GitSandbox {...props} sessionId="session-2" />)
+    expect((await screen.findByRole('button', { name: 'Submit assessment' })).closest('fieldset'))
+        .toHaveProperty('disabled', false)
+    view.rerender(<GitSandbox {...props} sessionId="session-2" challengeId="git-next" />)
+    expect((await screen.findByRole('button', { name: 'Submit assessment' })).closest('fieldset'))
+        .toHaveProperty('disabled', false)
+    view.rerender(<GitSandbox {...props} sessionId="session-2" challengeId="git-next" goalVersion={2} />)
+    expect((await screen.findByRole('button', { name: 'Submit assessment' })).closest('fieldset'))
+        .toHaveProperty('disabled', false)
+})
+
+it('does not lock Git interactions for unrelated conflicts', async () => {
+    vi.mocked(submitGitAction)
+        .mockResolvedValueOnce(response())
+        .mockRejectedValueOnce(new ApiRequestError('Conflict.', 'other_conflict', 409))
+
+    render(<GitSandbox {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Stage README.md' }))
+
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Stage README.md' }).closest('fieldset'))
+        .toHaveProperty('disabled', false)
 })
 
 it('reloads sandbox when the goal version changes', async () => {

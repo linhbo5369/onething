@@ -1,16 +1,29 @@
 import { useEffect, useState } from 'react'
+import { ApiRequestError } from '../../shared/api/client'
+import type { ProofOfLearning } from '../../shared/api/types'
+import { ProofDetails } from './ProofRecordView'
+import { submitGitAssessment } from './evidenceApi'
 import {
     submitGitAction,
     type GitAction,
     type GitState,
 } from './gitApi'
-import { submitGitAssessment } from './evidenceApi'
-import type { ProofOfLearning } from '../../shared/api/types'
+
+function isStaleChallengeError(error: unknown) {
+    return error instanceof ApiRequestError &&
+        error.status === 409 &&
+        (error.code === 'challenge_mismatch' ||
+            error.code === 'assessment_mismatch')
+}
+
+const staleChallengeMessage =
+    'Your learning goal or challenge has changed. Reopen the current challenge.'
 
 interface GitSandboxProps {
     sessionId: string
     challengeId: string
     goalVersion: number
+    onAssessed?: (proof: ProofOfLearning) => void
 }
 
 export function GitSandbox(props: GitSandboxProps) {
@@ -30,6 +43,7 @@ function GitSandboxForm({
     sessionId,
     challengeId,
     goalVersion,
+    onAssessed,
 }: GitSandboxProps) {
     const [state, setState] = useState<GitState | null>(null)
     const [branchName, setBranchName] = useState('')
@@ -37,6 +51,7 @@ function GitSandboxForm({
     const [error, setError] = useState('')
     const [busy, setBusy] = useState(true)
     const [proof, setProof] = useState<ProofOfLearning | null>(null)
+    const [stale, setStale] = useState(false)
 
     useEffect(() => {
         let active = true
@@ -52,9 +67,14 @@ function GitSandboxForm({
             })
             .catch((err: unknown) => {
                 if (active) {
-                    setError(
-                        err instanceof Error ? err.message : String(err),
-                    )
+                    if (isStaleChallengeError(err)) {
+                        setStale(true)
+                        setError(staleChallengeMessage)
+                    } else {
+                        setError(
+                            err instanceof Error ? err.message : String(err),
+                        )
+                    }
                 }
             })
             .finally(() => {
@@ -84,9 +104,14 @@ function GitSandboxForm({
             setState(response.state)
             setProof(null)
         } catch (err) {
-            setError(
-                err instanceof Error ? err.message : String(err),
-            )
+            if (isStaleChallengeError(err)) {
+                setStale(true)
+                setError(staleChallengeMessage)
+            } else {
+                setError(
+                    err instanceof Error ? err.message : String(err),
+                )
+            }
         } finally {
             setBusy(false)
         }
@@ -105,10 +130,20 @@ function GitSandboxForm({
             })
 
             setProof(result)
+            try {
+                onAssessed?.(result)
+            } catch {
+                // The assessment succeeded; callback failures are consumer errors.
+            }
         } catch (err) {
-            setError(
-                err instanceof Error ? err.message : String(err),
-            )
+            if (isStaleChallengeError(err)) {
+                setStale(true)
+                setError(staleChallengeMessage)
+            } else {
+                setError(
+                    err instanceof Error ? err.message : String(err),
+                )
+            }
         } finally {
             setBusy(false)
         }
@@ -122,13 +157,13 @@ function GitSandboxForm({
             {busy && <p role="status">Processing...</p>}
 
             {!state && !busy && (
-                <button onClick={() => void execute('status')}>
+                <button disabled={stale} onClick={() => void execute('status')}>
                     Retry
                 </button>
             )}
 
             {state && (
-                <fieldset disabled={busy}>
+                <fieldset disabled={busy || stale}>
                     <legend>Repository actions</legend>
 
                     <p>Current branch: {state.current_branch}</p>
@@ -237,20 +272,7 @@ function GitSandboxForm({
                 </fieldset>
             )}
 
-            {proof && (
-                <section aria-label="Assessment result">
-                    <h3>Proof of Learning</h3>
-                    <p>Result: {proof.status}</p>
-
-                    {proof.evidence.map(item => (
-                        <div key={item.evidence_id}>
-                            <p>{item.criterion_id}</p>
-                            <p>{item.passed ? 'Passed' : 'Not passed'}</p>
-                            <p>{item.feedback}</p>
-                        </div>
-                    ))}
-                </section>
-            )}
+            {proof && <ProofDetails proof={proof} />}
         </section>
     )
 }
