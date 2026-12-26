@@ -7,6 +7,7 @@ from app.schemas.learning import (
     CompleteNodeRequest,
     CreateSessionRequest,
     ExtendRequest,
+    LessonContent,
     ReplanRequest,
 )
 
@@ -125,6 +126,25 @@ async def replan_session(
         )
 
         return to_public_replan_response(response)
+
+    except SessionError as error:
+        return session_error_response(error)
+
+@router.get(
+    "/session/{session_id}/nodes/{node_id}/lesson",
+    response_model=LessonContent,
+)
+async def get_lesson(
+    session_id: str,
+    node_id: str,
+):
+    try:
+        lesson = await session_service.get_lesson(
+            session_id,
+            node_id,
+        )
+
+        return lesson
 
     except SessionError as error:
         return session_error_response(error)
