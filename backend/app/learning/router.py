@@ -1,8 +1,107 @@
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
-router = APIRouter(prefix="/learning", tags=["learning"])
+from app.learning.service import SessionError, session_service
+
+from app.schemas.learning import (
+    CompleteNodeRequest,
+    CreateSessionRequest,
+    ExtendRequest,
+)
+
+from app.schemas.public import (
+    PublicLearningSession,
+    to_public_session,
+)
+
+from app.learning.error_route import LearningErrorRoute
 
 
-@router.get("")
-async def learning_placeholder() -> dict[str, str]:
-    return {"status": "not_implemented"}
+router = APIRouter(
+    tags=["learning"],
+    route_class=LearningErrorRoute,
+)
+
+def session_error_response(
+    error: SessionError,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=error.status_code,
+        content={
+            "error": {
+                "code": error.code,
+                "message": error.message,
+            }
+        },
+    )
+
+
+@router.post(
+    "/session",
+    response_model=PublicLearningSession,
+    status_code=201,
+)
+async def create_session(
+    request: CreateSessionRequest,
+):
+    try:
+        session = session_service.create_session(request)
+
+        return to_public_session(session)
+
+    except SessionError as error:
+        return session_error_response(error)
+
+
+@router.get(
+    "/session/{session_id}",
+    response_model=PublicLearningSession,
+)
+async def get_session(session_id: str):
+    try:
+        session = session_service.get_session(session_id)
+
+        return to_public_session(session)
+
+    except SessionError as error:
+        return session_error_response(error)
+
+@router.post(
+    "/session/{session_id}/nodes/{node_id}/complete",
+    response_model=PublicLearningSession,
+)
+async def complete_node(
+    session_id: str,
+    node_id: str,
+    request: CompleteNodeRequest,
+):
+    try:
+        session = session_service.complete_node(
+            session_id,
+            node_id,
+            request,
+        )
+
+        return to_public_session(session)
+
+    except SessionError as error:
+        return session_error_response(error)
+
+@router.post(
+    "/session/{session_id}/extend",
+    response_model=PublicLearningSession,
+)
+async def extend_session(
+    session_id: str,
+    request: ExtendRequest,
+):
+    try:
+        session = session_service.extend_session(
+            session_id,
+            request,
+        )
+
+        return to_public_session(session)
+
+    except SessionError as error:
+        return session_error_response(error)

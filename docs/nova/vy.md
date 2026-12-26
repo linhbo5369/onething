@@ -34,3 +34,25 @@
 
 \- Commit: pending
 
+
+
+\## VY-002: Shared DeepSeek LLM client
+
+\- Date: 2026-12-26
+
+\- Tool: Nova CLI 1.0.23
+
+\- Purpose: Implement the shared async structured-output client.
+
+\- Changes: LLM client, dependencies, env template, offline tests.
+
+\- Follow-up: Safe initialization, cleanup and cancellation handling.
+
+\- Manual addition: backend/smoke\_llm.py.
+
+\- Verification: 16 client tests passed; 64 backend tests passed.
+
+\- Live verification: deepseek-flash returned PASS: {"status":"ok"}.
+
+\- Limitation: Feature-level generation and E2E remain to be tested.
+
