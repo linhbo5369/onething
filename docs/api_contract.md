@@ -220,7 +220,7 @@ LessonContent is independent of KnowledgeNode.
 
 Lessons are intended to be generated on demand and cached on the backend.
 
-The lesson endpoint and caching service are planned, not yet implemented.
+The lesson endpoint and caching service are implemented and verified through automated tests and a live DeepSeek smoke test.
 
 ### 3.15. Evidence
 
@@ -262,7 +262,7 @@ The lesson endpoint and caching service are planned, not yet implemented.
 | POST | /api/assessment | Oanh | ProofOfLearning |
 | GET | /api/record/{id} | Oanh | ProofOfLearning |
 
-The lesson endpoint is a proposed addition for dynamic lesson generation.
+The lesson endpoint is implemented and verified with live DeepSeek generation, session validation, and cache preservation across GPS replanning.
 
 ## 5. Integration Rules
 
@@ -277,6 +277,40 @@ The lesson endpoint is a proposed addition for dynamic lesson generation.
 - Changing the agreed goal requires user confirmation and increments goal_version.
 - Extending a session preserves completed nodes and evidence.
 - Completing learning nodes does not automatically award Proof of Learning.
+
+#### Learning GPS Replan Behavior
+
+- Replanning uses the server-authoritative remaining session time.
+- Client-provided remaining_minutes may reduce the planning budget but cannot extend the session deadline.
+- Required nodes, prerequisites and assessment reserve must be protected.
+- Completed nodes, evidence, practice state and the agreed learning goal must be preserved.
+- Extending the session and replanning are separate operations.
+- Graph version increments exactly once when a meaningful graph change occurs, including mastery updates.
+- Infeasible replanning must not persist tentative graph or mastery changes.
+
+Valid planning outcomes (HTTP 200):
+
+| Outcome | Meaning |
+|---|---|
+| replanned | The learning graph or mastery metadata changed. |
+| unchanged | No meaningful graph change was required. |
+| needs_negotiation | Insufficient time to satisfy required learning and assessment. |
+
+Replan error codes:
+
+| HTTP status | Error code |
+|---|---|
+| 404 | SESSION_NOT_FOUND |
+| 404 | NODE_NOT_FOUND |
+| 409 | SESSION_NOT_ACTIVE |
+| 409 | STALE_GOAL_VERSION |
+| 409 | STALE_GRAPH_VERSION |
+| 422 | NODE_ID_REQUIRED |
+| 422 | VALIDATION_ERROR |
+
+When mastery_estimate is provided, node_id is required.
+
+On STALE_GRAPH_VERSION, the frontend must refresh the authoritative session before retrying.
 
 ### 5.2. Assessment
 
@@ -596,3 +630,106 @@ The following still require implementation or verification:
 - Production authentication and authorization.
 
 Passing schema tests does not prove complete API security.
+
+## Dynamic Lesson API
+
+### Endpoint
+
+GET /api/session/{session_id}/nodes/{node_id}/lesson
+
+Generates or retrieves a personalized lesson for an eligible learning node.
+
+### Path Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| session_id | string | Learning session identifier |
+| node_id | string | Knowledge graph node identifier |
+
+### Success Response — HTTP 200
+
+```json
+{
+  "node_id": "repo",
+  "title": "Repository Basics",
+  "explanation": "A Git repository tracks project history.",
+  "examples": [
+    "Use git status to inspect your working tree."
+  ],
+  "key_takeaways": [
+    "The working tree contains your current files."
+  ]
+}
+```
+
+### Error Responses
+
+| HTTP Status | Error Code |
+|---|---|
+| 404 | SESSION_NOT_FOUND |
+| 404 | NODE_NOT_FOUND |
+| 409 | SESSION_NOT_ACTIVE |
+| 409 | NODE_SKIPPED |
+| 409 | PREREQUISITES_NOT_MET |
+| 409 | STALE_GOAL_VERSION |
+| 409 | STALE_GRAPH_VERSION |
+| 503 | LESSON_GENERATION_FAILED |
+
+### Behavior
+
+- The session must be active.
+- Skipped nodes cannot generate lessons.
+- Incomplete nodes require completed prerequisites.
+- Completed nodes remain reviewable during active sessions.
+- Lesson generation uses the shared structured LLM client.
+- Session and graph versions are revalidated after asynchronous generation.
+- Failed or stale generated results are not cached.
+- Lesson retrieval does not complete a node or create assessment evidence.
+
+### Cache Semantics
+
+Cache key: `(session_id, goal_version, node_id)`.
+
+Graph-only replanning does not invalidate existing cached lessons.
+
+Cached content is returned only when the requested node remains eligible.
+
+The cache is process-local and does not survive backend restarts. Concurrent cache misses may trigger duplicate provider requests.
+
+### Frontend Integration
+
+- Display a loading state while generating a lesson.
+- Allow retry after LESSON_GENERATION_FAILED.
+- Refresh authoritative session state after stale-version errors.
+- Do not display lessons for skipped or locked nodes.
+- Do not automatically mark nodes completed after lesson retrieval.
+- Ignore outdated responses when the user changes the selected node.
+
+### Verification
+
+| Test Suite | Result |
+|---|---|
+| Generator unit tests | 17/17 PASS |
+| HTTP integration tests | 18/18 PASS |
+| Full backend regression | 249/249 PASS |
+| Live DeepSeek generation | PASS |
+| Cache preservation after GPS replanning | PASS |
+
+### Observed Latency
+
+| Operation | Latency |
+|---|---|
+| Initial generation | 3.057s |
+| Cached retrieval | Approximately 0.001s |
+| Cached retrieval after replanning | Approximately 0.001s |
+
+Observed cache speedup: 2146.9x.
+
+These measurements represent a single local smoke test, not a production performance benchmark.
+
+### Known Limitations
+
+- Process-local, unbounded lesson cache.
+- No concurrent request deduplication.
+- Credential redaction is heuristic.
+- Full cross-module browser E2E verification remains pending.
