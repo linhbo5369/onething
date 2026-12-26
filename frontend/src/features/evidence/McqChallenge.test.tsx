@@ -1,0 +1,102 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '../../shared/api/client'
+import type { ProofOfLearning } from '../../shared/api/types'
+import { submitMcq } from './evidenceApi'
+import { McqChallenge } from './McqChallenge'
+
+vi.mock('./evidenceApi', () => ({
+    submitMcq: vi.fn(),
+    getProofRecord: vi.fn(),
+}))
+
+const props = {
+    sessionId: 'session-1',
+    challengeId: 'mcq-fifo',
+    goalVersion: 1,
+    question: 'Which data structure follows FIFO?',
+    options: [
+        { option_id: 'a', text: 'Stack' },
+        { option_id: 'b', text: 'Queue' },
+    ],
+    criteria: [{
+        criterion_id: 'fifo',
+        description: 'Identify FIFO behavior.',
+        required: true,
+    }],
+}
+
+const proof: ProofOfLearning = {
+    record_id: 'record-1',
+    session_id: props.sessionId,
+    challenge_id: props.challengeId,
+    goal_version: props.goalVersion,
+    agreed_goal: 'Identify a FIFO data structure.',
+    status: 'passed',
+    created_at: '2026-12-26T06:00:00Z',
+    evidence: [{
+        evidence_id: 'evidence-1',
+        session_id: props.sessionId,
+        challenge_id: props.challengeId,
+        goal_version: props.goalVersion,
+        criterion_id: 'fifo',
+        passed: true,
+        feedback: 'Queue follows FIFO.',
+        assisted: false,
+        created_at: '2026-12-26T06:00:00Z',
+    }],
+}
+
+afterEach(() => {
+    cleanup()
+    vi.resetAllMocks()
+})
+
+it('submits the selected option ID and displays the returned proof', async () => {
+    vi.mocked(submitMcq).mockResolvedValue(proof)
+    render(<McqChallenge {...props} />)
+
+    const submit = screen.getByRole<HTMLButtonElement>('button', {
+        name: 'Submit answer',
+    })
+    expect(submit.disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+    expect(submit.disabled).toBe(false)
+    fireEvent.click(submit)
+
+    expect(submitMcq).toHaveBeenCalledTimes(1)
+    expect(submitMcq).toHaveBeenCalledWith({
+        session_id: 'session-1',
+        challenge_id: 'mcq-fifo',
+        goal_version: 1,
+        selected_option_id: 'b',
+    })
+
+    expect(await screen.findByRole('heading', { name: proof.agreed_goal })).toBeTruthy()
+    expect(screen.getByText('Identify FIFO behavior.')).toBeTruthy()
+    expect(screen.getByText('Queue follows FIFO.')).toBeTruthy()
+})
+
+it('locks a stale submission and clears the selection for the new goal', async () => {
+    vi.mocked(submitMcq).mockRejectedValue(
+        new ApiRequestError('The goal changed.', 'assessment_mismatch', 409),
+    )
+    const view = render(<McqChallenge {...props} />)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Reopen the current challenge')
+    expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(true)
+
+    view.rerender(<McqChallenge {...props} goalVersion={2} />)
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Queue' }).checked).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Stack' }))
+    expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(false)
+})
