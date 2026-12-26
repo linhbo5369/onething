@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ApiRequestError } from '../../shared/api/client'
 import type { ProofOfLearning } from '../../shared/api/types'
+import { Button } from '../../shared/ui/Button'
+import { Card } from '../../shared/ui/Card'
+import { Badge } from '../../shared/ui/Badge'
+import { Input } from '../../shared/ui/Input'
 import { ProofDetails } from './ProofRecordView'
 import { submitGitAssessment } from './evidenceApi'
 import {
@@ -155,68 +159,85 @@ function GitSandboxForm({
     }
 
     return (
-        <section aria-label="Git Sandbox" className="flex min-w-0 flex-col gap-4 rounded-gadget bg-surface-container p-4 sm:p-6">
-            <h2 className="font-display text-xl font-bold text-on-surface"
-            >
+        <section
+            aria-label="Git Sandbox"
+            className="flex min-w-0 flex-col gap-4 rounded-gadget bg-surface-container p-4 sm:p-6"
+        >
+            <h2 className="font-display text-xl font-bold text-on-surface">
                 Git Playground
             </h2>
 
             {error && (
-                <p role="alert" className="rounded-tile bg-error-container p-3 text-sm text-error">
+                <p
+                    role="alert"
+                    className="rounded-tile bg-error-container p-3 text-sm text-on-error-container"
+                >
                     {error}
                 </p>
             )}
 
             {busy && (
-                <p role="status" className="text-sm text-on-surface-variant">
+                <p
+                    role="status"
+                    className="text-sm text-on-surface-variant"
+                >
                     Processing...
                 </p>
             )}
 
             {!state && !busy && (
-                <button disabled={stale} onClick={() => void execute('status')}>
+                <Button
+                    variant="secondary"
+                    disabled={stale}
+                    onClick={() => void execute('status')}
+                >
                     Retry
-                </button>
+                </Button>
             )}
 
             {state && (
-                <fieldset disabled={busy || stale} className="grid min-w-0 gap-4">
+                <fieldset
+                    disabled={busy || stale}
+                    className="grid min-w-0 gap-4"
+                >
                     <legend className="mb-3 font-display text-sm font-semibold text-on-surface-variant">
                         Repository actions
                     </legend>
 
-                    <div className="grid min-w-0 gap-3 rounded-tile bg-surface-container-lowest p-4">
+                    <Card className="grid min-w-0 gap-3">
                         <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
                             Current branch:
-                            <span className="rounded-pill bg-pastel-aqua px-3 py-1 font-mono text-xs font-medium text-on-pastel-aqua">
+                            <Badge tone="info" className="font-mono break-all">
                                 {state.current_branch}
-                            </span>
+                            </Badge>
                         </p>
-                        <input
-                            className="min-h-11 w-full rounded-tile bg-surface-container-low px-4 text-sm text-on-surface placeholder:text-on-surface-variant disabled:opacity-50"
+
+                        <Input
                             aria-label="New branch name"
                             value={branchName}
                             onChange={e => setBranchName(e.target.value)}
                             placeholder="Branch name"
                         />
 
-                        <button
-                            className="min-h-11 rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-colors hover:bg-on-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
+                        <Button
+                            variant="primary"
+                            fullWidth
                             disabled={!branchName.trim()}
                             onClick={() => void execute('create_branch', {
                                 branch_name: branchName.trim(),
                             })}
                         >
                             Create branch
-                        </button>
+                        </Button>
 
                         <h3 className="font-display text-base font-semibold">
                             Branches
                         </h3>
 
                         {state.branches.map(branch => (
-                            <button
-                                className="min-h-9 rounded-pill bg-surface-container-low px-4 py-2 text-sm font-semibold text-on-surface hover:bg-pastel-butter disabled:cursor-not-allowed disabled:opacity-50"
+                            <Button
+                                variant="secondary"
+                                size="sm"
                                 key={branch}
                                 disabled={branch === state.current_branch}
                                 onClick={() => void execute('switch_branch', {
@@ -224,12 +245,11 @@ function GitSandboxForm({
                                 })}
                             >
                                 Switch to {branch}
-                            </button>
+                            </Button>
                         ))}
+                    </Card>
 
-                    </div>
-
-                    <div className="grid min-w-0 gap-3 rounded-tile bg-surface-container-lowest p-4">
+                    <Card className="grid min-w-0 gap-3">
                         <h3 className="font-display text-base font-semibold">
                             Working tree
                         </h3>
@@ -239,58 +259,67 @@ function GitSandboxForm({
                                 !state.staged_files.includes(file),
                             )
                             .map(([file, status]) => (
-                                <div key={file} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-container-low p-3">
+                                <div
+                                    key={file}
+                                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-container-low p-3"
+                                >
                                     <span className="break-all font-mono text-sm">
                                         {file} — {status}
                                     </span>
 
-                                    <button
-                                        className="rounded-pill bg-pastel-butter px-3 py-2 text-xs font-semibold text-on-pastel-butter hover:bg-pastel-aqua disabled:opacity-50"
+                                    <Button
+                                        variant="pastel"
+                                        size="sm"
                                         onClick={() =>
                                             void execute('stage', {
                                                 files: [file],
                                             })
-                                        }>
+                                        }
+                                    >
                                         Stage {file}
-                                    </button>
+                                    </Button>
                                 </div>
                             ))}
+                    </Card>
 
-                    </div>
-
-                    <div className="grid min-w-0 gap-3 rounded-tile bg-surface-container-lowest p-4">
+                    <Card className="grid min-w-0 gap-3">
                         <h3 className="font-display text-base font-semibold">
                             Staging area
                         </h3>
 
                         {state.staged_files.map(file => (
-                            <div key={file} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-container-low p-3">
+                            <div
+                                key={file}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-container-low p-3"
+                            >
                                 <span className="break-all font-mono text-sm">
                                     {file}
                                 </span>
 
-                                <button
-                                    className="rounded-pill bg-surface-container px-3 py-2 text-xs font-semibold text-on-surface hover:bg-pastel-aqua disabled:opacity-50"
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
                                     onClick={() =>
                                         void execute('unstage', {
                                             files: [file],
                                         })
-                                    }>
+                                    }
+                                >
                                     Unstage {file}
-                                </button>
+                                </Button>
                             </div>
                         ))}
 
-                        <input
-                            className="min-h-11 w-full rounded-tile bg-surface-container-low px-4 text-sm text-on-surface placeholder:text-on-surface-variant disabled:opacity-50"
+                        <Input
                             aria-label="Commit message"
                             value={message}
                             onChange={e => setMessage(e.target.value)}
                             placeholder="Commit message"
                         />
 
-                        <button
-                            className="min-h-11 rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-on-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
+                        <Button
+                            variant="primary"
+                            fullWidth
                             disabled={
                                 !message.trim() ||
                                 state.staged_files.length === 0
@@ -300,27 +329,29 @@ function GitSandboxForm({
                             })}
                         >
                             Commit staged files
-                        </button>
+                        </Button>
+                    </Card>
 
-                    </div>
-
-                    <div className="grid min-w-0 gap-3 rounded-tile bg-surface-container-lowest p-4">
+                    <Card className="grid min-w-0 gap-3">
                         <h3 className="font-display text-base font-semibold">
                             Commit history
                         </h3>
 
                         {state.commits.map((commit, index) => (
-                            <div key={index} className="rounded-lg bg-surface-container-low p-3">
+                            <div
+                                key={index}
+                                className="rounded-lg bg-surface-container-low p-3"
+                            >
                                 <p className="break-words text-sm font-semibold">
                                     {commit.message} ({commit.branch})
                                 </p>
+
                                 <p className="break-all font-mono text-xs text-on-surface-variant">
                                     {commit.files.join(', ')}
                                 </p>
                             </div>
                         ))}
-
-                    </div>
+                    </Card>
 
                     <div className="min-w-0 rounded-tile bg-primary p-4 text-on-primary">
                         <h3 className="mb-3 font-mono text-xs font-medium text-pastel-aqua">
@@ -336,7 +367,9 @@ function GitSandboxForm({
                                 </p>
 
                                 {Object.entries(state.working_tree)
-                                    .filter(([file]) => !state.staged_files.includes(file))
+                                    .filter(([file]) =>
+                                        !state.staged_files.includes(file),
+                                    )
                                     .map(([file, status]) => (
                                         <p key={file} className="pl-3">
                                             {status}: {file}
@@ -360,29 +393,35 @@ function GitSandboxForm({
                         </div>
                     </div>
 
-                    <button
-                        className="justify-self-end rounded-pill px-3 py-2 text-sm font-medium text-on-surface-variant hover:bg-surface-container-low disabled:opacity-50"
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-self-end"
                         onClick={() => void execute('reset')}
                     >
                         Reset sandbox
-                    </button>
+                    </Button>
 
                     <div className="grid gap-3 sm:grid-cols-2">
-                        <button
+                        <Button
                             type="button"
-                            className="min-h-12 rounded-pill bg-pastel-aqua px-4 py-3 text-sm font-semibold text-on-pastel-aqua transition-colors hover:bg-tertiary-container disabled:cursor-not-allowed disabled:opacity-50"
+                            variant="pastel"
+                            size="lg"
+                            fullWidth
                             onClick={() => void execute('status')}
                         >
                             Run Git Check
-                        </button>
+                        </Button>
 
-                        <button
+                        <Button
                             type="button"
-                            className="min-h-12 rounded-pill bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-on-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
+                            variant="primary"
+                            size="lg"
+                            fullWidth
                             onClick={() => void assess()}
                         >
                             Finish &amp; View Proof
-                        </button>
+                        </Button>
                     </div>
                 </fieldset>
             )}
