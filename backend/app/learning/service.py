@@ -6,16 +6,20 @@ from app.learning.gps import (
     apply_planning_decision,
     plan_learning_nodes,
 )
-from app.schemas.discovery import KnowledgeGraph
+from app.schemas.discovery import KnowledgeGraph, KnowledgeNode
 from app.schemas.learning import (
     CompleteNodeRequest,
     CreateSessionRequest,
     ExtendRequest,
     LearningSession,
+    LessonContent,
     ReplanRequest,
     ReplanResponse,
 )
 from app.store import InMemoryStore, store
+
+from app.learning.lesson import LessonGenerator
+from app.llm.client import LLMError
 
 
 class SessionError(Exception):
@@ -38,6 +42,7 @@ class SessionService:
         data_store: InMemoryStore,
     ) -> None:
         self.store = data_store
+        self.lesson_generator = LessonGenerator()
 
     @staticmethod
     def _now() -> datetime:
@@ -173,6 +178,132 @@ class SessionService:
         self.store.save_session(session)
 
         return session
+
+    @staticmethod
+    def _validate_lesson_node(
+        session: LearningSession,
+        node_id: str,
+    ) -> KnowledgeNode:
+        if session.status != "active":
+            raise SessionError(
+                code="SESSION_NOT_ACTIVE",
+                message="The learning session is not active.",
+                status_code=409,
+            )
+
+        nodes_by_id = {
+            node.node_id: node
+            for node in session.graph.nodes
+        }
+
+        node = nodes_by_id.get(node_id)
+
+        if node is None:
+            raise SessionError(
+                code="NODE_NOT_FOUND",
+                message="Learning node not found.",
+                status_code=404,
+            )
+
+        if node.status == "skipped":
+            raise SessionError(
+                code="NODE_SKIPPED",
+                message="This learning node has been skipped.",
+                status_code=409,
+            )
+
+        completed_ids = {
+            item.node_id
+            for item in session.graph.nodes
+            if item.status == "completed"
+        }
+
+        if node.status != "completed" and not all(
+            prerequisite_id in completed_ids
+            for prerequisite_id in node.prerequisite_ids
+        ):
+            raise SessionError(
+                code="PREREQUISITES_NOT_MET",
+                message="Complete the prerequisite nodes first.",
+                status_code=409,
+            )
+
+        return node
+
+    async def get_lesson(
+        self,
+        session_id: str,
+        node_id: str,
+    ) -> LessonContent:
+        session = self.get_session(session_id)
+
+        node = self._validate_lesson_node(
+            session,
+            node_id,
+        )
+
+        goal_version = session.contract.goal_version
+        graph_version = session.graph.graph_version
+
+        cached = self.lesson_generator.get_cached_lesson(
+            session_id,
+            goal_version,
+            node_id,
+        )
+
+        if cached is not None:
+            return cached
+
+        try:
+            lesson = await self.lesson_generator.generate_lesson(
+                session,
+                node,
+            )
+
+        except LLMError as error:
+            raise SessionError(
+                code="LESSON_GENERATION_FAILED",
+                message="Unable to generate the lesson. Please try again.",
+                status_code=503,
+            ) from error
+
+        latest_session = self.get_session(session_id)
+
+        if latest_session.contract.goal_version != goal_version:
+            raise SessionError(
+                code="STALE_GOAL_VERSION",
+                message="The learning goal has changed.",
+                status_code=409,
+            )
+
+        latest_node = self._validate_lesson_node(
+            latest_session,
+            node_id,
+        )
+
+        if latest_session.graph.graph_version != graph_version:
+            raise SessionError(
+                code="STALE_GRAPH_VERSION",
+                message="The learning graph has changed.",
+                status_code=409,
+            )
+
+        cached = self.lesson_generator.get_cached_lesson(
+            session_id,
+            goal_version,
+            node_id,
+        )
+
+        if cached is not None:
+            return cached
+
+        self.lesson_generator.cache_lesson(
+            latest_session,
+            latest_node,
+            lesson,
+        )
+
+        return lesson
 
     def replan_session(
         self,
