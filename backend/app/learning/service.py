@@ -143,6 +143,8 @@ class SessionService:
         self.store.initialize_practice(
             session.session_id,
             session.challenge.initial_state,
+            session.challenge.challenge_id,
+            session.contract.goal_version,
         )
 
         return session

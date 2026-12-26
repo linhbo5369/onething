@@ -162,7 +162,9 @@ def test_stale_goal_or_challenge_is_rejected_without_mutation(git_sessions):
         stale_challenge = action(client, session, "create_branch", {"branch_name": "stale"}, challenge_id="old-challenge")
 
     assert stale_version.status_code == 409
+    assert stale_version.json()["error"]["code"] == "STALE_GOAL_VERSION"
     assert stale_challenge.status_code == 409
+    assert stale_challenge.json()["error"]["code"] == "CHALLENGE_MISMATCH"
     assert store.get_practice_state(session.session_id) == before
 
 
@@ -202,6 +204,7 @@ def test_git_assessment_grades_saved_selective_commit_and_persists_private_safe_
     assert store.get_record(proof["record_id"]).model_dump(mode="json") == proof
     saved_session = store.get_session(session.session_id)
     assert saved_session is not None
+    assert saved_session.status == "completed"
     assert {item["evidence_id"] for item in proof["evidence"]}.issubset(saved_session.evidence_ids)
 
 
@@ -221,6 +224,10 @@ def test_git_assessment_reports_incorrect_commit_from_saved_state(git_sessions):
         "notes_preserved": False,
     }
 
+    saved_session = store.get_session(session.session_id)
+    assert saved_session is not None
+    assert saved_session.status == "active"
+
 
 def test_git_assessment_rejects_stale_goal_without_saving(git_sessions):
     session = git_sessions[0]
@@ -230,7 +237,7 @@ def test_git_assessment_rejects_stale_goal_without_saving(git_sessions):
         response = assess(client, session, goal_version=session.contract.goal_version + 1)
 
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == "assessment_mismatch"
+    assert response.json()["error"]["code"] == "STALE_GOAL_VERSION"
     assert set(store.records) == records_before
     assert store.get_session(session.session_id).evidence_ids == evidence_before
     assert store.get_practice_state(session.session_id) is None

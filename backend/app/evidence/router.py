@@ -23,7 +23,10 @@ from app.schemas.evidence import (
     GitActionResponse,
     ProofOfLearning,
 )
+from app.learning.service import SessionError, SessionService
 from app.store import store
+
+session_service = SessionService(store)
 
 router = APIRouter(tags=["evidence"])
 
@@ -46,21 +49,60 @@ def git_action_error(status_code: int, code: str, message: str) -> JSONResponse:
     )
 
 
+def _lifecycle_error(error: SessionError, error_factory) -> JSONResponse:
+    return error_factory(error.status_code, error.code, error.message)
+
+
+def _active_session(session_id: str, error_factory):
+    try:
+        session = session_service.get_session(session_id)
+    except SessionError as error:
+        return None, _lifecycle_error(error, error_factory)
+    if session.status != "active":
+        error = SessionError(
+            code="SESSION_NOT_ACTIVE",
+            message="The learning session is not active.",
+            status_code=409,
+        )
+        return None, _lifecycle_error(error, error_factory)
+    return session, None
+
+
+def _request_mismatch(session, challenge_id: str, goal_version: int, error_factory):
+    if session.contract.goal_version != goal_version:
+        error = SessionError(
+            code="STALE_GOAL_VERSION",
+            message="The learning goal has changed.",
+            status_code=409,
+        )
+        return _lifecycle_error(error, error_factory)
+    if session.challenge.challenge_id != challenge_id:
+        error = SessionError(
+            code="CHALLENGE_MISMATCH",
+            message="The challenge has changed.",
+            status_code=409,
+        )
+        return _lifecycle_error(error, error_factory)
+    return None
+
+
 @router.post("/session/{session_id}/git/action", response_model=GitActionResponse)
 async def git_action(session_id: str, request: GitActionRequest):
-    session = store.get_session(session_id)
-    if session is None:
-        return git_action_error(404, "session_not_found", "Session not found.")
+    session, error_response = _active_session(session_id, git_action_error)
+    if error_response is not None:
+        return error_response
+
+    mismatch = _request_mismatch(
+        session, request.challenge_id, request.goal_version, git_action_error
+    )
+    if mismatch is not None:
+        return mismatch
 
     challenge = session.challenge
     goal_version = session.contract.goal_version
-    if (
-        challenge.type != "git"
-        or request.challenge_id != challenge.challenge_id
-        or request.goal_version != goal_version
-    ):
+    if challenge.type != "git":
         return git_action_error(
-            409, "challenge_mismatch", "The challenge or goal version has changed."
+            409, "CHALLENGE_MISMATCH", "The challenge is not a Git challenge."
         )
     if request.action in {"push", "create_pr"}:
         return git_action_error(400, "invalid_action", "This Git action is not available.")
@@ -144,18 +186,17 @@ async def git_action(session_id: str, request: GitActionRequest):
 
 @router.post("/assessment", response_model=ProofOfLearning)
 async def assess(request: AssessmentRequest):
-    session = store.get_session(request.session_id)
-    if session is None:
-        return assessment_error(404, "session_not_found", "Session not found.")
+    session, error_response = _active_session(request.session_id, assessment_error)
+    if error_response is not None:
+        return error_response
+
+    mismatch = _request_mismatch(
+        session, request.challenge_id, request.goal_version, assessment_error
+    )
+    if mismatch is not None:
+        return mismatch
 
     challenge = session.challenge
-    if (
-        request.challenge_id != challenge.challenge_id
-        or request.goal_version != session.contract.goal_version
-    ):
-        return assessment_error(
-            409, "assessment_mismatch", "The challenge or goal version has changed."
-        )
 
     if challenge.type == "git":
         supported_shapes = {
@@ -234,6 +275,8 @@ async def assess(request: AssessmentRequest):
         )
         store.save_record(proof)
         session.evidence_ids.extend(item.evidence_id for item in evidence)
+        if status == "passed":
+            session.status = "completed"
         store.save_session(session)
         return proof
 
@@ -298,6 +341,8 @@ async def assess(request: AssessmentRequest):
 
     store.save_record(proof)
     session.evidence_ids.extend(item.evidence_id for item in evidence)
+    if proof.status == "passed":
+        session.status = "completed"
     store.save_session(session)
     return proof
 

@@ -102,6 +102,7 @@ def test_correct_mcq_persists_proof_and_links_evidence(mcq_session):
 
     saved_session = store.get_session(mcq_session.session_id)
     assert saved_session is not None
+    assert saved_session.status == "completed"
     assert evidence["evidence_id"] in saved_session.evidence_ids
 
 def test_wrong_mcq_option_saves_failed_evidence(mcq_session):
@@ -128,6 +129,7 @@ def test_wrong_mcq_option_saves_failed_evidence(mcq_session):
 
     saved_session = store.get_session(mcq_session.session_id)
     assert saved_session is not None
+    assert saved_session.status == "active"
     assert evidence["evidence_id"] in saved_session.evidence_ids
 
 
@@ -179,7 +181,10 @@ def test_stale_assessment_returns_conflict_without_saving(mcq_session, submitted
         response = client.post("/api/assessment", json=payload)
 
     assert response.status_code == 409, response.text
-    assert response.json()["error"]["code"] == "assessment_mismatch"
+    expected_code = (
+        "STALE_GOAL_VERSION" if submitted_from == "old_goal" else "CHALLENGE_MISMATCH"
+    )
+    assert response.json()["error"]["code"] == expected_code
     assert set(store.records) == records_before
 
     saved_session = store.get_session(mcq_session.session_id)
