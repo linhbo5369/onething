@@ -56,6 +56,20 @@ class LessonGenerator:
                 "with appropriate depth when it is higher. Include practical, relevant "
                 "examples and useful key takeaways. Scale the explanation and examples "
                 "to the node's estimated learning time; keep short nodes especially brief. "
+
+                "Organize the explanation into short, readable paragraphs. "
+                "Use inline backticks for code identifiers and short expressions, "
+                "and double asterisks for important concepts. "
+
+                "Provide 1 to 3 complete, focused examples whenever appropriate. "
+                "Each item in the examples array must be one self-contained example. "
+                "Keep related code, comments, inputs, and outputs together in the same item. "
+                "Preserve meaningful line breaks and code indentation. "
+                "Do not split individual code lines or comments into separate examples. "
+                "Do not wrap examples in Markdown code fences. "
+
+                "Provide 2 to 4 concise, actionable key takeaways. "
+
                 "Use only the supplied learning context. Do not expose, request, or infer "
                 "private assessment or challenge information, grading criteria, answers, "
                 "or credentials. Return the requested node_id unchanged."
