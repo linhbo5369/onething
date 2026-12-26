@@ -1,0 +1,134 @@
+{
+  "fixture_id": "llm_15min",
+  "source": "fixture",
+  "contract": {
+    "contract_id": "contract_llm_001",
+    "contract_version": 1,
+    "goal_version": 1,
+    "topic": "Large Language Models",
+    "agreed_goal": "Explain tokens, next-token prediction, and why LLMs can hallucinate.",
+    "time_budget_minutes": 15,
+    "assessment_reserve_minutes": 4,
+    "required_node_ids": [
+      "tokens",
+      "prediction",
+      "hallucination"
+    ],
+    "challenge_id": "llm_teach_back",
+    "success_criteria": [
+      {
+        "criterion_id": "explain_tokens",
+        "description": "Explain what tokens are.",
+        "required": true,
+        "check_type": "semantic_rubric",
+        "expected": {
+          "concept": "Units of text processed by a language model"
+        }
+      },
+      {
+        "criterion_id": "explain_prediction",
+        "description": "Explain next-token prediction.",
+        "required": true,
+        "check_type": "semantic_rubric",
+        "expected": {
+          "concept": "Predicting probable subsequent tokens from context"
+        }
+      },
+      {
+        "criterion_id": "explain_hallucination",
+        "description": "Explain why generated text can be incorrect.",
+        "required": true,
+        "check_type": "semantic_rubric",
+        "expected": {
+          "concept": "Plausible generation does not guarantee factual accuracy"
+        }
+      }
+    ]
+  },
+  "graph": {
+    "contract_id": "contract_llm_001",
+    "goal_version": 1,
+    "graph_version": 1,
+    "nodes": [
+      {
+        "node_id": "tokens",
+        "title": "Tokens",
+        "description": "Understand how text is represented as tokens.",
+        "estimated_minutes": 2,
+        "prerequisite_ids": [],
+        "importance": 1.0,
+        "mastery_estimate": 0.1,
+        "required": true
+      },
+      {
+        "node_id": "prediction",
+        "title": "Next-token Prediction",
+        "description": "Understand how language models generate text.",
+        "estimated_minutes": 3,
+        "prerequisite_ids": ["tokens"],
+        "importance": 1.0,
+        "mastery_estimate": 0.1,
+        "required": true
+      },
+      {
+        "node_id": "hallucination",
+        "title": "Hallucinations",
+        "description": "Understand why fluent responses can contain errors.",
+        "estimated_minutes": 3,
+        "prerequisite_ids": ["prediction"],
+        "importance": 1.0,
+        "mastery_estimate": 0.1,
+        "required": true
+      },
+      {
+        "node_id": "temperature",
+        "title": "Sampling Temperature",
+        "description": "Explore how sampling affects generated responses.",
+        "estimated_minutes": 3,
+        "prerequisite_ids": ["prediction"],
+        "importance": 0.5,
+        "mastery_estimate": 0.0,
+        "required": false
+      }
+    ]
+  },
+  "challenge": {
+    "challenge_id": "llm_teach_back",
+    "type": "teach_back",
+    "title": "Explain an LLM to a Friend",
+    "instructions": "In your own words, explain tokens, next-token prediction, and why LLMs sometimes produce incorrect information.",
+    "initial_state": {
+      "answer": "",
+      "hints_used": 0
+    },
+    "success_criteria": [
+      {
+        "criterion_id": "explain_tokens",
+        "description": "Explain what tokens are.",
+        "required": true,
+        "check_type": "semantic_rubric",
+        "expected": {
+          "concept": "Units of text processed by a language model"
+        }
+      },
+      {
+        "criterion_id": "explain_prediction",
+        "description": "Explain next-token prediction.",
+        "required": true,
+        "check_type": "semantic_rubric",
+        "expected": {
+          "concept": "Predicting probable subsequent tokens from context"
+        }
+      },
+      {
+        "criterion_id": "explain_hallucination",
+        "description": "Explain why generated text can be incorrect.",
+        "required": true,
+        "check_type": "semantic_rubric",
+        "expected": {
+          "concept": "Plausible generation does not guarantee factual accuracy"
+        }
+      }
+    ]
+  }
+}
