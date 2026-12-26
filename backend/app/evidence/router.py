@@ -1,11 +1,28 @@
-from fastapi import APIRouter
+from copy import deepcopy
 from datetime import datetime, timezone
+
+from fastapi import APIRouter
 from uuid import uuid4
 
 from fastapi.responses import JSONResponse
 
 from app.evidence.mcq_grader import grade_mcq
-from app.schemas.evidence import AssessmentRequest, Evidence, ProofOfLearning
+from app.evidence.git_grader import grade_git
+from app.evidence.git_simulator import (
+    commit_changes,
+    create_branch,
+    create_git_state,
+    stage_files,
+    switch_branch,
+    unstage_files,
+)
+from app.schemas.evidence import (
+    AssessmentRequest,
+    Evidence,
+    GitActionRequest,
+    GitActionResponse,
+    ProofOfLearning,
+)
 from app.store import store
 
 router = APIRouter(tags=["evidence"])
@@ -19,6 +36,109 @@ def assessment_error(status_code: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={"error": {"code": code, "message": message}},
+    )
+
+
+def git_action_error(status_code: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"code": code, "message": message}},
+    )
+
+
+@router.post("/session/{session_id}/git/action", response_model=GitActionResponse)
+async def git_action(session_id: str, request: GitActionRequest):
+    session = store.get_session(session_id)
+    if session is None:
+        return git_action_error(404, "session_not_found", "Session not found.")
+
+    challenge = session.challenge
+    goal_version = session.contract.goal_version
+    if (
+        challenge.type != "git"
+        or request.challenge_id != challenge.challenge_id
+        or request.goal_version != goal_version
+    ):
+        return git_action_error(
+            409, "challenge_mismatch", "The challenge or goal version has changed."
+        )
+    if request.action in {"push", "create_pr"}:
+        return git_action_error(400, "invalid_action", "This Git action is not available.")
+
+    required_arguments = {
+        "status": set(),
+        "create_branch": {"branch_name"},
+        "switch_branch": {"branch_name"},
+        "stage": {"files"},
+        "unstage": {"files"},
+        "commit": {"message"},
+        "reset": set(),
+    }
+    if request.action not in required_arguments:
+        return git_action_error(400, "invalid_action", "Unsupported Git action.")
+    arguments = request.arguments
+    if set(arguments) != required_arguments[request.action]:
+        return git_action_error(400, "invalid_action", "Invalid arguments for Git action.")
+    if request.action in {"create_branch", "switch_branch", "commit"}:
+        key = "message" if request.action == "commit" else "branch_name"
+        if not isinstance(arguments[key], str):
+            return git_action_error(400, "invalid_action", "Invalid arguments for Git action.")
+    if request.action in {"stage", "unstage"} and (
+        not isinstance(arguments["files"], list)
+        or not all(isinstance(file, str) for file in arguments["files"])
+    ):
+        return git_action_error(400, "invalid_action", "Invalid arguments for Git action.")
+
+    initial_state = create_git_state(challenge)
+    if request.action == "status":
+        store.initialize_practice(
+            session_id, initial_state, challenge.challenge_id, goal_version
+        )
+        state = store.get_practice_state(session_id)
+        if state is None:
+            return git_action_error(500, "sandbox_unavailable", "Git sandbox is unavailable.")
+        candidate = deepcopy(state)
+    else:
+        candidate = store.get_practice_state_for_version(
+            session_id, initial_state, challenge.challenge_id, goal_version
+        )
+    try:
+        if request.action == "create_branch":
+            create_branch(candidate, arguments["branch_name"])
+        elif request.action == "switch_branch":
+            switch_branch(candidate, arguments["branch_name"])
+        elif request.action == "stage":
+            stage_files(candidate, arguments["files"])
+        elif request.action == "unstage":
+            unstage_files(candidate, arguments["files"])
+        elif request.action == "commit":
+            commit_changes(candidate, arguments["message"])
+        elif request.action == "reset":
+            candidate = create_git_state(challenge)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return git_action_error(400, "invalid_action", "Git action could not be applied.")
+
+    if request.action != "status":
+        store.save_practice_state(
+            session_id, candidate, challenge.challenge_id, goal_version
+        )
+    public_state = {
+        "current_branch": candidate["current_branch"],
+        "branches": candidate["branches"],
+        "working_tree": candidate["working_tree"],
+        "staged_files": candidate["staged_files"],
+        "commits": [
+            {key: commit[key] for key in ("branch", "message", "files")}
+            for commit in candidate["commits"]
+        ],
+    }
+    return GitActionResponse(
+        session_id=session_id,
+        challenge_id=challenge.challenge_id,
+        goal_version=goal_version,
+        accepted=True,
+        message="Status retrieved." if request.action == "status" else "Git action applied.",
+        state=public_state,
     )
 
 
@@ -36,6 +156,86 @@ async def assess(request: AssessmentRequest):
         return assessment_error(
             409, "assessment_mismatch", "The challenge or goal version has changed."
         )
+
+    if challenge.type == "git":
+        supported_shapes = {
+            "current_branch": {"branch"},
+            "commit_files": {"files"},
+            "working_tree": {"file", "status"},
+        }
+        for criterion in challenge.success_criteria:
+            if (
+                criterion.check_type not in supported_shapes
+                or not supported_shapes[criterion.check_type].issubset(criterion.expected)
+            ):
+                return assessment_error(
+                    422, "unsupported_rubric", "This Git rubric cannot be graded."
+                )
+
+        store.initialize_practice(
+            session.session_id,
+            create_git_state(challenge),
+            challenge.challenge_id,
+            request.goal_version,
+        )
+        state = store.get_practice_state(session.session_id)
+        if state is None:
+            return assessment_error(500, "sandbox_unavailable", "Git sandbox is unavailable.")
+        try:
+            results = grade_git(state, challenge)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return assessment_error(
+                422, "unsupported_rubric", "This Git rubric cannot be graded."
+            )
+
+        now = datetime.now(timezone.utc)
+        assisted = any(
+            hint.get("challenge_id") == challenge.challenge_id
+            and hint.get("goal_version") == request.goal_version
+            for hint in store.get_hints(session.session_id)
+        )
+        evidence = [
+            Evidence(
+                evidence_id=str(uuid4()),
+                session_id=session.session_id,
+                challenge_id=challenge.challenge_id,
+                goal_version=request.goal_version,
+                criterion_id=result["criterion_id"],
+                passed=result["passed"],
+                feedback=result["feedback"],
+                assisted=assisted,
+                created_at=now,
+            )
+            for result in results
+        ]
+        required_ids = {
+            criterion.criterion_id
+            for criterion in challenge.success_criteria
+            if criterion.required
+        }
+        required_passed = {
+            item.criterion_id for item in evidence
+            if item.passed and item.criterion_id in required_ids
+        }
+        status = (
+            "passed" if required_ids.issubset(required_passed)
+            else "partial" if required_passed
+            else "not_yet"
+        )
+        proof = ProofOfLearning(
+            record_id=str(uuid4()),
+            session_id=session.session_id,
+            goal_version=request.goal_version,
+            challenge_id=challenge.challenge_id,
+            agreed_goal=session.contract.agreed_goal,
+            status=status,
+            evidence=evidence,
+            created_at=now,
+        )
+        store.save_record(proof)
+        session.evidence_ids.extend(item.evidence_id for item in evidence)
+        store.save_session(session)
+        return proof
 
     if challenge.type != "mcq":
         return assessment_error(
