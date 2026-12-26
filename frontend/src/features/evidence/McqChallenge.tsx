@@ -6,6 +6,7 @@ import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { buildProofRows } from './buildProofRows'
 import { submitMcq } from './evidenceApi'
+import { McqQuestion } from './McqQuestion'
 import { ProofDetails } from './ProofRecordView'
 
 type McqChallengeProps = {
@@ -140,8 +141,8 @@ function McqForm(props: McqChallengeProps) {
                     disabled={submitting || stale}
                     className="grid min-w-0 gap-3"
                 >
-                    <legend className="mb-4 break-words font-display text-lg font-semibold leading-relaxed text-on-surface">
-                        {props.question}
+                    <legend className="mb-4 w-full min-w-0 break-words font-display text-lg font-semibold leading-relaxed text-on-surface">
+                        <McqQuestion question={props.question} />
                     </legend>
 
                     {props.options.map((option, index) => (
