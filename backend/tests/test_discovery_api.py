@@ -176,7 +176,7 @@ def test_diagnose_with_answers_returns_tentative_estimates(monkeypatch: pytest.M
 
 
 def test_contract_persists_internal_and_returns_private_fields_excluded(monkeypatch: pytest.MonkeyPatch) -> None:
-    mock_generation(monkeypatch, _contract_generation())
+    calls = mock_generation(monkeypatch, _contract_generation())
 
     response = client.post(
         "/api/contract",
@@ -193,6 +193,10 @@ def test_contract_persists_internal_and_returns_private_fields_excluded(monkeypa
     contract = body["contract"]
     challenge = body["challenge"]
     assert body["source"] == "ai"
+    assert challenge["type"] == "mcq"
+    assert "mcq" in calls[0]["system_prompt"].lower()
+    assert "only generate mcq" in calls[0]["system_prompt"].lower()
+    assert "do not generate teach_back challenges" in calls[0]["system_prompt"].lower()
     assert contract["contract_id"] == body["graph"]["contract_id"]
     assert contract["contract_id"] != "contract-local"
     assert contract["goal_version"] == body["graph"]["goal_version"] == 1
@@ -226,13 +230,92 @@ def test_contract_persists_internal_and_returns_private_fields_excluded(monkeypa
     assert stored.challenge.initial_state == {}
 
 
+def test_contract_accepts_reordered_matching_criteria_and_preserves_contract_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    contract_criteria = [
+        {**_criterion("first"), "description": "First criterion."},
+        {**_criterion("second"), "description": "Second criterion."},
+    ]
+    generation = _contract_generation(
+        success_criteria=contract_criteria,
+        challenge={
+            **_contract_generation()["challenge"],
+            "success_criteria": list(reversed(contract_criteria)),
+        },
+    )
+    mock_generation(monkeypatch, generation)
+
+    response = client.post(
+        "/api/contract",
+        json={"topic": "X", "learning_outcome": "Y", "time_budget_minutes": 30},
+    )
+
+    assert response.status_code == 200
+    contract_id = response.json()["contract"]["contract_id"]
+    stored = store.get_contract(contract_id)
+    assert stored is not None
+    assert [criterion.description for criterion in stored.contract.success_criteria] == [
+        "First criterion.",
+        "Second criterion.",
+    ]
+
+
 @pytest.mark.parametrize(
-    ("generation", "request_payload", "error_code"),
+    ("contract_criteria", "challenge_criteria"),
+    [
+        ([_criterion("first"), _criterion("second")], [_criterion("first")]),
+        ([_criterion("first")], [_criterion("first"), _criterion("extra")]),
+        ([_criterion("first"), _criterion("first")], [_criterion("first")]),
+        ([_criterion("first")], [_criterion("first"), _criterion("first")]),
+        *[
+            (
+                [_criterion("first")],
+                [{**_criterion("first"), field: conflicting_value}],
+            )
+            for field, conflicting_value in (
+                ("description", "A conflicting description."),
+                ("required", False),
+                ("check_type", "rubric"),
+                ("expected", {"key_idea": "different concept"}),
+            )
+        ],
+    ],
+    ids=["missing-id", "extra-id", "duplicate-contract-id", "duplicate-challenge-id", "conflicting-description", "conflicting-required", "conflicting-check-type", "conflicting-expected"],
+)
+def test_contract_rejects_nonmatching_criteria_without_saving(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    contract_criteria: list[dict[str, Any]],
+    challenge_criteria: list[dict[str, Any]],
+) -> None:
+    generation = _contract_generation(
+        success_criteria=contract_criteria,
+        challenge={
+            **_contract_generation()["challenge"],
+            "success_criteria": challenge_criteria,
+        },
+    )
+    mock_generation(monkeypatch, generation)
+
+    response = client.post(
+        "/api/contract",
+        json={"topic": "X", "learning_outcome": "Y", "time_budget_minutes": 30},
+    )
+
+    assert response.status_code == 503
+    assert "reason_code=criteria_mismatch" in caplog.text
+    assert store.contracts == {}
+
+
+@pytest.mark.parametrize(
+    ("generation", "request_payload", "error_code", "reason_code"),
     [
         (
             _contract_generation(challenge={**_contract_generation()["challenge"], "success_criteria": [_criterion("different")]}),
             {"topic": "X", "learning_outcome": "Y", "time_budget_minutes": 30},
             "AI_GENERATION_FAILED",
+            "criteria_mismatch",
         ),
         (
             _contract_generation(
@@ -243,19 +326,23 @@ def test_contract_persists_internal_and_returns_private_fields_excluded(monkeypa
             ),
             {"topic": "X", "learning_outcome": "Y", "time_budget_minutes": 30},
             "AI_GENERATION_FAILED",
+            "graph",
         ),
         (
             _contract_generation(assessment_reserve_minutes=10),
             {"topic": "X", "learning_outcome": "Y", "time_budget_minutes": 10},
             "AI_GENERATION_FAILED",
+            "budget",
         ),
     ],
 )
 def test_invalid_contract_generations_return_503_without_saving(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
     generation: dict[str, Any],
     request_payload: dict[str, Any],
     error_code: str,
+    reason_code: str,
 ) -> None:
     mock_generation(monkeypatch, generation)
 
@@ -263,10 +350,65 @@ def test_invalid_contract_generations_return_503_without_saving(
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == error_code
+    assert f"reason_code={reason_code}" in caplog.text
+    assert "Marine navigation" not in caplog.text
+    assert "Explain the concept accurately." not in caplog.text
     assert store.contracts == {}
 
 
-def test_generation_failure_is_safe_503_and_does_not_save(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_teach_back_contract_generation_is_rejected_without_saving(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    generation = _contract_generation()
+    generation["challenge"] = {
+        **generation["challenge"],
+        "type": "teach_back",
+        "mcq": None,
+    }
+    mock_generation(monkeypatch, generation)
+
+    response = client.post(
+        "/api/contract",
+        json={"topic": "Marine navigation", "learning_outcome": "Plot a safe route", "time_budget_minutes": 30},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "AI_GENERATION_FAILED"
+    assert "reason_code=unsupported_challenge_type" in caplog.text
+    assert "teach_back" not in caplog.text
+    assert store.contracts == {}
+
+
+def test_schema_failure_logs_only_locations_and_types(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    invalid_generation = _contract_generation()
+    invalid_generation["nodes"][0]["estimated_minutes"] = "private schema payload"
+    invalid_generation["nodes"][0]["title"] = "private generated content"
+
+    async def fail(**kwargs: Any) -> Any:
+        return discovery_router._ContractGeneration.model_validate(invalid_generation)
+
+    monkeypatch.setattr(discovery_router, "generate_structured", fail)
+    response = client.post(
+        "/api/contract",
+        json={"topic": "Private learner topic", "learning_outcome": "Learn", "time_budget_minutes": 20},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "AI_GENERATION_FAILED"
+    assert "estimated_minutes" in caplog.text
+    assert "int_parsing" in caplog.text
+    assert "private schema payload" not in caplog.text
+    assert "private generated content" not in caplog.text
+    assert "Private learner topic" not in caplog.text
+    assert "Input should be" not in caplog.text
+    assert store.contracts == {}
+
+
+def test_generation_failure_is_safe_503_and_does_not_save(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     async def fail(**kwargs: Any) -> Any:
         raise discovery_router.LLMError("provider_error", "private provider response")
 
@@ -284,6 +426,8 @@ def test_generation_failure_is_safe_503_and_does_not_save(monkeypatch: pytest.Mo
         }
     }
     assert "private provider response" not in response.text
+    assert "provider_error" in caplog.text
+    assert "private provider response" not in caplog.text
     assert store.contracts == {}
 
 
