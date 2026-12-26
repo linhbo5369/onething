@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ApiRequestError } from '../../shared/api/client'
 import type { ProofOfLearning } from '../../shared/api/types'
+import { Badge } from '../../shared/ui/Badge'
+import { Card } from '../../shared/ui/Card'
 import { buildProofRows } from './buildProofRows'
 import { getProofRecord } from './evidenceApi'
 
@@ -22,11 +24,11 @@ const statusLabels = {
     not_yet: 'Not yet achieved',
 }
 
-const statusStyles = {
-    passed: 'bg-pastel-butter text-success',
-    partial: 'bg-surface-container-lowest text-warning',
-    not_yet: 'bg-error-container text-error',
-}
+const statusTones = {
+    passed: 'success',
+    partial: 'warning',
+    not_yet: 'error',
+} as const
 
 export function ProofDetails({ proof, contract }: ProofDetailsProps) {
     const matchingContract =
@@ -66,11 +68,13 @@ export function ProofDetails({ proof, contract }: ProofDetailsProps) {
                         {proof.agreed_goal}
                     </h2>
 
-                    <p
-                        className={`w-fit max-w-full rounded-pill px-4 py-2 text-sm font-semibold ${statusStyles[proof.status]}`}
+                    <Badge
+                        tone={statusTones[proof.status]}
+                        size="md"
+                        className="max-w-full"
                     >
                         Outcome: {statusLabels[proof.status]}
-                    </p>
+                    </Badge>
                 </div>
 
                 <dl className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-3">
@@ -108,16 +112,15 @@ export function ProofDetails({ proof, contract }: ProofDetailsProps) {
                 </dl>
             </div>
 
-            <div className="grid min-w-0 gap-4 rounded-gadget bg-surface-container-lowest p-4 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="font-display text-lg font-bold text-on-surface">
-                        Verified evidence
-                    </h3>
+            <Card className="grid min-w-0 gap-4">                <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-display text-lg font-bold text-on-surface">
+                    Verified evidence
+                </h3>
 
-                    <span className="rounded-pill bg-surface-container-low px-3 py-1 text-xs font-medium text-on-surface-variant">
-                        Assisted evidence: {assistedCount}
-                    </span>
-                </div>
+                <Badge tone="neutral">
+                    Assisted evidence: {assistedCount}
+                </Badge>
+            </div>
 
                 {rows.length === 0 && (
                     <p className="rounded-tile bg-surface-container-low p-4 text-sm text-on-surface-variant">
@@ -137,16 +140,13 @@ export function ProofDetails({ proof, contract }: ProofDetailsProps) {
                                 </strong>
 
                                 {row.evidence && (
-                                    <p
-                                        className={`rounded-pill px-3 py-1 text-xs font-semibold ${row.evidence.passed
-                                            ? 'bg-pastel-butter text-success'
-                                            : 'bg-error-container text-error'
-                                            }`}
+                                    <Badge
+                                        tone={row.evidence.passed ? 'success' : 'error'}
                                     >
                                         {row.evidence.passed
                                             ? 'Achieved'
                                             : 'Not yet achieved'}
-                                    </p>
+                                    </Badge>
                                 )}
                             </div>
 
@@ -170,7 +170,7 @@ export function ProofDetails({ proof, contract }: ProofDetailsProps) {
                         </li>
                     ))}
                 </ul>
-            </div>
+            </Card>
         </section>
     )
 }
@@ -214,13 +214,12 @@ function RecordLoader({ recordId, contract }: RecordViewProps) {
     if (state.status === 'loading') {
         return (
             <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-8">
-                <div className="grid gap-4 rounded-gadget bg-surface-container-lowest p-6">
-                    <p
-                        role="status"
-                        className="text-sm font-medium text-on-surface-variant"
-                    >
-                        Loading proof…
-                    </p>
+                <Card className="grid gap-4">                    <p
+                    role="status"
+                    className="text-sm font-medium text-on-surface-variant"
+                >
+                    Loading proof…
+                </p>
 
                     <div
                         aria-hidden="true"
@@ -230,8 +229,8 @@ function RecordLoader({ recordId, contract }: RecordViewProps) {
                         <div className="h-4 w-1/2 rounded-pill bg-surface-container" />
                         <div className="h-24 rounded-tile bg-surface-container-low" />
                     </div>
-                </div>
-            </div>
+                </Card>
+            </div >
         )
     }
 
@@ -240,8 +239,7 @@ function RecordLoader({ recordId, contract }: RecordViewProps) {
             <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-8">
                 <p
                     role="alert"
-                    className="rounded-gadget bg-error-container p-5 text-sm font-medium text-error"
-                >
+                    className="rounded-gadget bg-error-container p-5 text-sm font-medium text-on-error-container"                >
                     {state.message}
                 </p>
             </div>
