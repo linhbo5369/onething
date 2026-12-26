@@ -1,3 +1,6 @@
+from pathlib import Path
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.routing import APIRouter
 
@@ -11,6 +14,9 @@ from app.security.concurrency import (
     max_concurrent_requests_from_environment,
 )
 
+
+env_path = Path(__file__).resolve().parents[1] / ".env"
+load_dotenv(dotenv_path=env_path, override=False)
 
 app = FastAPI(title="onething API")
 if deployment_security_enabled():

@@ -123,10 +123,16 @@ class LLMRateLimitMiddleware(BaseHTTPMiddleware):
 
 
 def _is_limited_endpoint(method: str, path: str) -> bool:
-    if method == "POST" and path in {
+    normalized_path = path.rstrip("/") or "/"
+
+    if method == "POST" and normalized_path in {
         "/api/discover",
         "/api/diagnose",
         "/api/contract",
     }:
         return True
-    return method == "GET" and _LESSON_PATH.fullmatch(path) is not None
+
+    return (
+        method == "GET"
+        and _LESSON_PATH.fullmatch(normalized_path) is not None
+    )
