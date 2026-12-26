@@ -82,6 +82,51 @@ async def generate_structured(
     response_model: type[T],
 ) -> T:
     """Generate and validate a structured response using DeepSeek Chat Completions."""
+    from app.security.concurrency import (
+        LLM_CONCURRENCY_GUARD,
+        deployment_security_enabled,
+        max_concurrent_requests_from_environment,
+    )
+
+    acquired = False
+    security_enabled = deployment_security_enabled()
+    if security_enabled:
+        maximum = max_concurrent_requests_from_environment()
+        acquired = LLM_CONCURRENCY_GUARD.try_acquire(maximum)
+        if not acquired:
+            raise LLMError(
+                "concurrency_limit_exceeded",
+                "The LLM is handling its maximum number of concurrent requests.",
+            )
+
+    try:
+        return await _generate_structured_operation(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            response_model=response_model,
+        )
+    finally:
+        if acquired:
+            LLM_CONCURRENCY_GUARD.release()
+
+
+async def _generate_structured_operation(
+    *,
+    system_prompt: str,
+    user_prompt: str,
+    response_model: type[T],
+) -> T:
+    from app.security.budget import (
+        LLM_GLOBAL_REQUEST_BUDGET,
+        global_request_budget_from_environment,
+    )
+    from app.security.concurrency import deployment_security_enabled
+
+    attempt_budget = (
+        global_request_budget_from_environment()
+        if deployment_security_enabled()
+        else None
+    )
     api_key, model, base_url = _configuration()
     schema = response_model.model_json_schema()
     augmented_system_prompt = (
@@ -109,6 +154,14 @@ async def generate_structured(
     try:
         for attempt in range(_MAX_ATTEMPTS):
             try:
+                if (
+                    attempt_budget is not None
+                    and not LLM_GLOBAL_REQUEST_BUDGET.try_consume(attempt_budget)
+                ):
+                    raise LLMError(
+                        "budget_exhausted",
+                        "The LLM provider request budget has been exhausted.",
+                    )
                 completion = await client.chat.completions.create(
                     model=model,
                     messages=[
@@ -118,6 +171,8 @@ async def generate_structured(
                     response_format={"type": "json_object"},
                     max_tokens=_MAX_TOKENS,
                 )
+            except LLMError:
+                raise
             except Exception as error:
                 if _is_retryable(error) and attempt + 1 < _MAX_ATTEMPTS:
                     await asyncio.sleep(_BACKOFF_SECONDS * (attempt + 1))
