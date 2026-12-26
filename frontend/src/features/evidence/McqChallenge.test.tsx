@@ -100,3 +100,72 @@ it('locks a stale submission and clears the selection for the new goal', async (
     fireEvent.click(screen.getByRole('radio', { name: 'Stack' }))
     expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(false)
 })
+
+it('displays proof feedback even when the selected answer is incorrect', async () => {
+    const failedProof: ProofOfLearning = {
+        ...proof,
+        status: 'not_yet',
+        evidence: [
+            {
+                ...proof.evidence[0],
+                passed: false,
+                feedback: 'Stack follows LIFO, not FIFO.',
+            },
+        ],
+    }
+
+    vi.mocked(submitMcq).mockResolvedValue(failedProof)
+
+    render(<McqChallenge {...props} />)
+
+    fireEvent.click(
+        screen.getByRole('radio', { name: 'Stack' }),
+    )
+
+    fireEvent.click(
+        screen.getByRole('button', { name: 'Submit answer' }),
+    )
+
+    expect(submitMcq).toHaveBeenCalledWith({
+        session_id: 'session-1',
+        challenge_id: 'mcq-fifo',
+        goal_version: 1,
+        selected_option_id: 'a',
+    })
+
+    expect(
+        await screen.findByText('Stack follows LIFO, not FIFO.'),
+    ).toBeTruthy()
+})
+
+it('does not display proof when the API rejects an invalid answer', async () => {
+    vi.mocked(submitMcq).mockRejectedValue(
+        new ApiRequestError(
+            'Invalid selected option.',
+            'invalid_answer',
+            422,
+        ),
+    )
+
+    render(<McqChallenge {...props} />)
+
+    fireEvent.click(
+        screen.getByRole('radio', { name: 'Queue' }),
+    )
+
+    fireEvent.click(
+        screen.getByRole('button', { name: 'Submit answer' }),
+    )
+
+    expect(
+        await screen.findByRole('alert'),
+    ).toBeTruthy()
+
+    expect(
+        screen.queryByRole('heading', {
+            name: proof.agreed_goal,
+        }),
+    ).toBeNull()
+
+    expect(submitMcq).toHaveBeenCalledTimes(1)
+})
