@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '../../shared/api/client'
 import type { ProofOfLearning } from '../../shared/api/types'
 import { getProofRecord } from './evidenceApi'
-import { ProofRecordView } from './ProofRecordView'
+import { ProofDetails, ProofRecordView } from './ProofRecordView'
 
 vi.mock('./evidenceApi', () => ({
     getProofRecord: vi.fn(),
@@ -91,5 +91,105 @@ describe('ProofRecordView', () => {
         expect(screen.getByRole('heading', { name: proof.agreed_goal })).toBeTruthy()
         expect(screen.getByText('fifo')).toBeTruthy()
         expect(screen.queryByText('Implement a queue using two stacks.')).toBeNull()
+    })
+})
+
+describe('ProofDetails', () => {
+    it('displays statistics derived from recorded evidence', () => {
+        render(
+            <ProofDetails
+                proof={proof}
+                contract={contract}
+            />,
+        )
+
+        expect(screen.getByText('Criteria achieved')).toBeTruthy()
+        expect(screen.getByText('1/1')).toBeTruthy()
+        expect(screen.getByText('Evidence records')).toBeTruthy()
+        expect(screen.getByText('Goal version')).toBeTruthy()
+        expect(screen.getByText('Assisted evidence: 0')).toBeTruthy()
+        expect(screen.getByText('No assistance recorded')).toBeTruthy()
+    })
+
+    it('does not count missing evidence as an achieved criterion', () => {
+        const partialProof: ProofOfLearning = {
+            ...proof,
+            status: 'partial',
+        }
+
+        const extendedContract = {
+            ...contract,
+            success_criteria: [
+                ...contract.success_criteria,
+                {
+                    criterion_id: 'queue_usage',
+                    description: 'Explain a queue use case.',
+                    required: true,
+                },
+            ],
+        }
+
+        render(
+            <ProofDetails
+                proof={partialProof}
+                contract={extendedContract}
+            />,
+        )
+
+        expect(
+            screen.getByText('Outcome: Partially achieved'),
+        ).toBeTruthy()
+
+        expect(screen.getByText('1/2')).toBeTruthy()
+        expect(screen.getByText('Explain a queue use case.')).toBeTruthy()
+        expect(screen.getByText('No evidence recorded')).toBeTruthy()
+    })
+
+    it('displays failed and assisted evidence accurately', () => {
+        const failedProof: ProofOfLearning = {
+            ...proof,
+            status: 'not_yet',
+            evidence: [
+                {
+                    ...proof.evidence[0],
+                    passed: false,
+                    assisted: true,
+                    feedback: 'Review the FIFO principle.',
+                },
+            ],
+        }
+
+        render(
+            <ProofDetails
+                proof={failedProof}
+                contract={contract}
+            />,
+        )
+
+        expect(
+            screen.getByText('Outcome: Not yet achieved'),
+        ).toBeTruthy()
+
+        expect(screen.getByText('0/1')).toBeTruthy()
+        expect(screen.getByText('Not yet achieved')).toBeTruthy()
+        expect(screen.getByText('Assisted evidence: 1')).toBeTruthy()
+        expect(screen.getByText('Completed with a hint')).toBeTruthy()
+        expect(screen.getByText('Review the FIFO principle.')).toBeTruthy()
+    })
+
+    it('uses recorded criteria when no matching contract is available', () => {
+        render(<ProofDetails proof={proof} />)
+
+        expect(
+            screen.getByText('Recorded criteria achieved'),
+        ).toBeTruthy()
+
+        expect(screen.getByText('1/1')).toBeTruthy()
+        expect(screen.getByText('fifo')).toBeTruthy()
+        expect(screen.getByText('You correctly selected Queue.')).toBeTruthy()
+
+        expect(
+            screen.queryByText('Recognize FIFO behavior.'),
+        ).toBeNull()
     })
 })
