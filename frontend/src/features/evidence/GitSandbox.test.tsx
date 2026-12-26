@@ -1,0 +1,226 @@
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import { GitSandbox } from './GitSandbox'
+import { submitGitAction, type GitState } from './gitApi'
+import { submitGitAssessment } from './evidenceApi'
+import { ApiRequestError } from '../../shared/api/client'
+
+vi.mock('./gitApi', () => ({
+    submitGitAction: vi.fn(),
+}))
+
+vi.mock('./evidenceApi', () => ({
+    submitGitAssessment: vi.fn(),
+}))
+
+const props = {
+    sessionId: 'session-1',
+    challengeId: 'git_selective_commit',
+    goalVersion: 1,
+}
+
+const initialState: GitState = {
+    current_branch: 'main',
+    branches: ['main'],
+    working_tree: {
+        'README.md': 'modified_unstaged',
+        'notes.txt': 'modified_unstaged',
+    },
+    staged_files: [],
+    commits: [],
+}
+
+function response(state: GitState = initialState) {
+    return {
+        session_id: props.sessionId,
+        challenge_id: props.challengeId,
+        goal_version: props.goalVersion,
+        accepted: true,
+        message: 'Git action applied.',
+        state,
+    }
+}
+
+afterEach(() => {
+    cleanup()
+    vi.resetAllMocks()
+})
+
+it('loads the initial sandbox state', async () => {
+    vi.mocked(submitGitAction).mockResolvedValue(response())
+
+    render(<GitSandbox {...props} />)
+
+    expect(
+        await screen.findByText('Current branch: main'),
+    ).toBeTruthy()
+
+    expect(submitGitAction).toHaveBeenCalledWith(
+        'session-1',
+        {
+            challenge_id: 'git_selective_commit',
+            goal_version: 1,
+            action: 'status',
+            arguments: {},
+        },
+    )
+})
+
+it('creates a branch and displays the updated state', async () => {
+    vi.mocked(submitGitAction)
+        .mockResolvedValueOnce(response())
+        .mockResolvedValueOnce(response({
+            ...initialState,
+            branches: ['main', 'feature/docs'],
+        }))
+
+    render(<GitSandbox {...props} />)
+
+    await screen.findByText('Current branch: main')
+
+    fireEvent.change(
+        screen.getByRole('textbox', { name: 'New branch name' }),
+        { target: { value: 'feature/docs' } },
+    )
+
+    fireEvent.click(
+        screen.getByRole('button', { name: 'Create branch' }),
+    )
+
+    expect(await screen.findByRole('button', {
+        name: 'Switch to feature/docs',
+    })).toBeTruthy()
+
+    expect(submitGitAction).toHaveBeenLastCalledWith(
+        'session-1',
+        {
+            challenge_id: 'git_selective_commit',
+            goal_version: 1,
+            action: 'create_branch',
+            arguments: { branch_name: 'feature/docs' },
+        },
+    )
+})
+
+it('stages a file using the server response', async () => {
+    vi.mocked(submitGitAction)
+        .mockResolvedValueOnce(response())
+        .mockResolvedValueOnce(response({
+            ...initialState,
+            staged_files: ['README.md'],
+            working_tree: {
+                ...initialState.working_tree,
+                'README.md': 'modified_staged',
+            },
+        }))
+
+    render(<GitSandbox {...props} />)
+
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Stage README.md',
+    }))
+
+    expect(await screen.findByRole('button', {
+        name: 'Unstage README.md',
+    })).toBeTruthy()
+
+    expect(screen.queryByRole('button', {
+        name: /^Stage README\.md$/,
+    })).toBeNull()
+})
+
+it('preserves displayed state when an action fails', async () => {
+    vi.mocked(submitGitAction)
+        .mockResolvedValueOnce(response())
+        .mockRejectedValueOnce(new ApiRequestError(
+            'Git action could not be applied.',
+            'invalid_action',
+            400,
+        ))
+
+    render(<GitSandbox {...props} />)
+
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Stage README.md',
+    }))
+
+    expect(await screen.findByRole('alert')).toBeTruthy()
+
+    expect(screen.getByRole('button', {
+        name: /^Stage README\.md$/,
+    })).toBeTruthy()
+
+    expect(screen.queryByRole('button', {
+        name: 'Unstage README.md',
+    })).toBeNull()
+})
+
+it('submits assessment without client-side grading data', async () => {
+    vi.mocked(submitGitAction).mockResolvedValue(response())
+
+    vi.mocked(submitGitAssessment).mockResolvedValue({
+        record_id: 'record-1',
+        session_id: props.sessionId,
+        challenge_id: props.challengeId,
+        goal_version: 1,
+        agreed_goal: 'Commit only README.md.',
+        status: 'passed',
+        created_at: '2026-12-26T00:00:00Z',
+        evidence: [{
+            evidence_id: 'evidence-1',
+            session_id: props.sessionId,
+            challenge_id: props.challengeId,
+            goal_version: 1,
+            criterion_id: 'readme_committed',
+            passed: true,
+            feedback: 'Criterion satisfied.',
+            assisted: false,
+            created_at: '2026-12-26T00:00:00Z',
+        }],
+    })
+
+    render(<GitSandbox {...props} />)
+
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Submit assessment',
+    }))
+
+    expect(
+        await screen.findByText('Result: passed'),
+    ).toBeTruthy()
+
+    expect(submitGitAssessment).toHaveBeenCalledWith({
+        session_id: 'session-1',
+        challenge_id: 'git_selective_commit',
+        goal_version: 1,
+    })
+})
+
+it('reloads sandbox when the goal version changes', async () => {
+    vi.mocked(submitGitAction).mockResolvedValue(response())
+
+    const { rerender } = render(<GitSandbox {...props} />)
+
+    await screen.findByText('Current branch: main')
+
+    rerender(<GitSandbox {...props} goalVersion={2} />)
+
+    await waitFor(() => {
+        expect(submitGitAction).toHaveBeenLastCalledWith(
+            'session-1',
+            {
+                challenge_id: 'git_selective_commit',
+                goal_version: 2,
+                action: 'status',
+                arguments: {},
+            },
+        )
+    })
+})
