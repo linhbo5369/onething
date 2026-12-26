@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { ApiRequestError } from '../../shared/api/client'
 import type { ProofOfLearning } from '../../shared/api/types'
+import { Badge } from '../../shared/ui/Badge'
+import { Button } from '../../shared/ui/Button'
+import { Card } from '../../shared/ui/Card'
 import { buildProofRows } from './buildProofRows'
 import { submitMcq } from './evidenceApi'
 import { ProofDetails } from './ProofRecordView'
@@ -91,12 +94,12 @@ function McqForm(props: McqChallengeProps) {
                     Knowledge Check
                 </h2>
 
-                <span className="rounded-pill bg-pastel-aqua px-3 py-1 text-xs font-semibold text-on-pastel-aqua">
+                <Badge tone="info">
                     MCQ
-                </span>
+                </Badge>
             </div>
 
-            <div className="min-w-0 rounded-tile bg-surface-container-lowest p-4 sm:p-5">
+            <Card className="min-w-0">
                 <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                     Select one answer
                 </p>
@@ -113,8 +116,8 @@ function McqForm(props: McqChallengeProps) {
                         <label
                             key={option.option_id}
                             className={`relative flex min-w-0 items-center gap-3 rounded-tile p-3 transition-colors sm:p-4 ${submitting || stale
-                                    ? 'cursor-not-allowed opacity-60'
-                                    : 'cursor-pointer'
+                                ? 'cursor-not-allowed opacity-60'
+                                : 'cursor-pointer'
                                 } ${selectedId === option.option_id
                                     ? 'bg-secondary-container text-on-secondary-container'
                                     : 'bg-surface-container-low text-on-surface hover:bg-pastel-butter'
@@ -123,8 +126,8 @@ function McqForm(props: McqChallengeProps) {
                             <span
                                 aria-hidden="true"
                                 className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${selectedId === option.option_id
-                                        ? 'bg-secondary text-on-secondary'
-                                        : 'bg-surface-container-lowest text-on-surface-variant'
+                                    ? 'bg-secondary text-on-secondary'
+                                    : 'bg-surface-container-lowest text-on-surface-variant'
                                     }`}
                             >
                                 {String.fromCharCode(65 + index)}
@@ -145,24 +148,26 @@ function McqForm(props: McqChallengeProps) {
                         </label>
                     ))}
                 </fieldset>
-            </div>
+            </Card>
 
             {error && (
                 <p
                     role="alert"
-                    className="break-words rounded-tile bg-error-container p-3 text-sm text-error"
+                    className="break-words rounded-tile bg-error-container p-3 text-sm text-on-error-container"
                 >
                     {error}
                 </p>
             )}
 
-            <button
+            <Button
                 type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
                 disabled={!selectedId || submitting || stale}
-                className="min-h-12 w-full rounded-pill bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-on-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
             >
                 {submitting ? 'Submitting…' : 'Finish & View Proof'}
-            </button>
+            </Button>
         </form>
     )
 }
