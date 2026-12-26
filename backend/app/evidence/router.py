@@ -1,8 +1,8 @@
 from fastapi import APIRouter
 
-router = APIRouter(prefix="/evidence", tags=["evidence"])
+router = APIRouter(tags=["evidence"])
 
 
-@router.get("")
+@router.get("/evidence")
 async def evidence_placeholder() -> dict[str, str]:
     return {"status": "not_implemented"}
