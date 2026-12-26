@@ -56,3 +56,23 @@
 
 \- Limitation: Feature-level generation and E2E remain to be tested.
 
+
+
+\## VY-003: Discovery, Diagnose and Contract APIs
+
+\- Tool: Nova CLI 1.0.23
+
+\- Changes: discovery/router.py and tests/test\_discovery\_api.py.
+
+\- Verification: 9 Discovery API tests passed; 73 backend tests passed.
+
+\- Live test: Photography Contract returned HTTP 200.
+
+\- Reviewed: 5-node DAG, required learning 19 minutes within
+
+&#x20; 22-minute learning budget; public response excludes private fields.
+
+\- Limitation: Live Discovery/Diagnose and Contract-to-Session
+
+&#x20; integration not yet verified. Session endpoint absent locally.
+
