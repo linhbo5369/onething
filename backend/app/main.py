@@ -5,6 +5,7 @@ from app.discovery.router import router as discovery_router
 from app.evidence.router import router as evidence_router
 from app.learning.router import router as learning_router
 from app.security import LLMRateLimitMiddleware, RateLimitConfig, SlidingWindowRateLimiter
+from app.security.budget import global_request_budget_from_environment
 from app.security.concurrency import (
     deployment_security_enabled,
     max_concurrent_requests_from_environment,
@@ -14,6 +15,7 @@ from app.security.concurrency import (
 app = FastAPI(title="onething API")
 if deployment_security_enabled():
     max_concurrent_requests_from_environment()
+    global_request_budget_from_environment()
     app.add_middleware(
         LLMRateLimitMiddleware,
         limiter=SlidingWindowRateLimiter(RateLimitConfig.from_environment()),
