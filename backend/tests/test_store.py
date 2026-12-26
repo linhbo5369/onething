@@ -41,6 +41,7 @@ def make_session(data):
         contract=data.contract.model_copy(deep=True),
         graph=data.graph.model_copy(deep=True),
         challenge=data.challenge.model_copy(deep=True),
+        source="fixture",
         started_at=now,
         deadline_at=now + timedelta(
             minutes=data.contract.time_budget_minutes
