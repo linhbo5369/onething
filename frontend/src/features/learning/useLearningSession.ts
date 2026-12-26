@@ -51,8 +51,10 @@ export function useLearningSession(sessionId: string | null) {
   const mutationLockedRef = useRef(false)
   const responseVersionRef = useRef(0)
 
-  const refresh = useCallback(async (recoveringMutation = false) => {
-  if (mutationLockedRef.current && !recoveringMutation) return
+  const refresh = useCallback(async (
+    recoveringMutation = false,
+  ): Promise<LearningSession | undefined> => {
+    if (mutationLockedRef.current && !recoveringMutation) return
     if (!sessionId) {
       setStored({ sessionId: '', view: { status: 'error', message: 'A session ID is required.' } })
       return
@@ -80,6 +82,7 @@ export function useLearningSession(sessionId: string | null) {
       ) {
         sessionRef.current = { sessionId, session }
         setStored({ sessionId, view: { status: 'ready', session } })
+        return session
       }
     } catch (error) {
       if (controller.signal.aborted || !mountedRef.current) return

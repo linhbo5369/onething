@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import type { KnowledgeNode } from '../../shared/api/types'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import type { KnowledgeNode, ProofOfLearning } from '../../shared/api/types'
 import { KnowledgeGraph } from './KnowledgeGraph'
 import { LearningGPS } from './LearningGPS'
 import { LearningLesson } from './LearningLesson'
+import { LearningAssessment } from './LearningAssessment'
 import { SessionTimer } from './SessionTimer'
 import { getRemainingTimeSeconds, getRequiredNodeProgress, getSelectedNode, isNodeEligible } from './learningSelectors'
 import { useLearningSession } from './useLearningSession'
@@ -20,6 +21,7 @@ function HomeLink() {
 }
 
 export function LearningWorkspace() {
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const sessionId = searchParams.get('session_id')?.trim() || null
   const sessionState = useLearningSession(sessionId)
@@ -69,6 +71,32 @@ export function LearningWorkspace() {
   }
 
   const { session } = sessionState
+  async function handleAssessed(proof: ProofOfLearning) {
+    if (
+      proof.session_id !== session.session_id ||
+      proof.challenge_id !== session.challenge.challenge_id ||
+      proof.goal_version !== session.contract.goal_version
+    ) {
+      return
+    }
+
+    if (proof.status !== 'passed') {
+      return
+    }
+
+    const latestSession = await sessionState.refresh()
+
+    if (
+      latestSession?.status === 'completed' &&
+      latestSession.session_id === proof.session_id &&
+      latestSession.contract.goal_version === proof.goal_version &&
+      latestSession.challenge.challenge_id === proof.challenge_id
+    ) {
+      navigate(
+        `/record?record_id=${encodeURIComponent(proof.record_id)}`
+      )
+    }
+  }
   const expired = session.status === 'expired' || getRemainingTimeSeconds(session) === 0
   const completed = session.status === 'completed'
   const progress = getRequiredNodeProgress(session)
@@ -151,11 +179,11 @@ export function LearningWorkspace() {
           />
         )}
 
-        <section className="min-w-0 rounded-gadget bg-surface-container-low p-6 sm:p-8 lg:col-span-7" aria-labelledby="practice-title">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-variant">Practice</p>
-          <h2 id="practice-title" className="mt-2 font-display text-2xl font-bold text-on-surface">Assessment workspace</h2>
-          <p className="mt-3 max-w-xl text-on-surface-variant">Assessment integration will be available here when it is connected to your learning session.</p>
-        </section>
+        <LearningAssessment
+          session={session}
+          expired={expired}
+          onAssessed={handleAssessed}
+        />
       </div>
 
       {sessionState.mutationError && <p className="mt-4 text-sm text-error" role="alert">{sessionState.mutationError}</p>}
