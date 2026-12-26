@@ -148,3 +148,35 @@ def test_unknown_mcq_option_leaves_store_unchanged(mcq_session):
     saved_session = store.get_session(mcq_session.session_id)
     assert saved_session is not None
     assert saved_session.evidence_ids == evidence_ids_before
+
+@pytest.mark.parametrize("submitted_from", ["old_goal", "old_challenge"])
+def test_stale_assessment_returns_conflict_without_saving(mcq_session, submitted_from):
+    previous_version = mcq_session.contract.goal_version
+    mcq_session.contract.goal_version = previous_version + 1
+    mcq_session.graph.goal_version = mcq_session.contract.goal_version
+    store.save_session(mcq_session)
+
+    payload = {
+        "session_id": mcq_session.session_id,
+        "challenge_id": mcq_session.challenge.challenge_id,
+        "goal_version": mcq_session.contract.goal_version,
+        "selected_option_id": "b",
+    }
+    if submitted_from == "old_goal":
+        payload["goal_version"] = previous_version
+    else:
+        payload["challenge_id"] = "previous_mcq_challenge"
+
+    records_before = set(store.records)
+    evidence_ids_before = list(mcq_session.evidence_ids)
+
+    with TestClient(app) as client:
+        response = client.post("/api/assessment", json=payload)
+
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["code"] == "assessment_mismatch"
+    assert set(store.records) == records_before
+
+    saved_session = store.get_session(mcq_session.session_id)
+    assert saved_session is not None
+    assert saved_session.evidence_ids == evidence_ids_before
