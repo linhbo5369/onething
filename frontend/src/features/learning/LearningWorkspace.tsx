@@ -1,5 +1,10 @@
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getRemainingTimeSeconds, getRequiredNodeProgress, getSelectedNode } from './learningSelectors'
+import type { KnowledgeNode } from '../../shared/api/types'
+import { KnowledgeGraph } from './KnowledgeGraph'
+import { LearningGPS } from './LearningGPS'
+import { SessionTimer } from './SessionTimer'
+import { getRemainingTimeSeconds, getRequiredNodeProgress, getSelectedNode, isNodeEligible } from './learningSelectors'
 import { useLearningSession } from './useLearningSession'
 
 function HomeLink() {
@@ -17,33 +22,31 @@ export function LearningWorkspace() {
   const [searchParams] = useSearchParams()
   const sessionId = searchParams.get('session_id')?.trim() || null
   const sessionState = useLearningSession(sessionId)
+  const [selection, setSelection] = useState<{ sessionId: string; nodeId: string } | null>(null)
 
   if (!sessionId) {
     return (
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-12 sm:px-8 sm:py-16">
+      <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-6 py-8 sm:px-8">
         <HomeLink />
-        <section className="mt-8 rounded-gadget bg-surface-container-lowest p-6 shadow-sm sm:p-8">
-          <h1 className="font-display text-3xl font-bold tracking-tight text-on-surface">Learning Workspace</h1>
-          <p className="mt-3 text-on-surface-variant">No learning session was specified. Open a session link that includes a session_id.</p>
-        </section>
+        <p className="mt-6 text-on-surface-variant">No learning session was specified. Open a session link that includes a session_id.</p>
       </main>
     )
   }
 
   if (sessionState.status === 'loading') {
     return (
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-12 sm:px-8 sm:py-16">
+      <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-6 py-8 sm:px-8">
         <HomeLink />
-        <p className="mt-8 text-on-surface-variant" role="status">Loading your learning session…</p>
+        <p className="mt-6 text-on-surface-variant" role="status">Loading your learning session…</p>
       </main>
     )
   }
 
   if (sessionState.status === 'error') {
     return (
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-12 sm:px-8 sm:py-16">
+      <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-6 py-8 sm:px-8">
         <HomeLink />
-        <section className="mt-8 rounded-gadget bg-error-container p-6 text-on-error-container" role="alert">
+        <section className="mt-6 rounded-gadget bg-error-container p-6 text-on-error-container" role="alert">
           <h1 className="font-display text-2xl font-bold">We couldn’t load this session</h1>
           <p className="mt-2">{sessionState.message}</p>
           <button
@@ -62,55 +65,84 @@ export function LearningWorkspace() {
   const expired = session.status === 'expired' || getRemainingTimeSeconds(session) === 0
   const completed = session.status === 'completed'
   const progress = getRequiredNodeProgress(session)
-  const selectedNode = getSelectedNode(session)
+  const requestedNodeId = selection?.sessionId === sessionId ? selection.nodeId : null
+  const selectedNode = session.graph.nodes.find(node => node.node_id === requestedNodeId && isNodeEligible(node, session.graph.nodes)) ?? getSelectedNode(session)
   const status = completed ? 'Completed' : expired ? 'Expired' : 'In progress'
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-12 sm:px-8 sm:py-16">
-      <HomeLink />
-      <div className="mt-8 flex flex-col gap-6">
-        <section className="rounded-gadget bg-surface-container-lowest p-6 shadow-sm sm:p-8">
-          <p className="text-sm font-semibold tracking-wide text-secondary">ONE THING AT A TIME</p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-on-surface sm:text-4xl">Learning Workspace</h1>
-          <p className="mt-5 text-sm font-semibold uppercase tracking-wide text-on-surface-variant">Your agreed goal</p>
-          <p className="mt-2 max-w-3xl text-lg text-on-surface">{session.contract.agreed_goal}</p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <span className={`rounded-full px-3 py-1 text-sm font-semibold ${completed ? 'bg-success text-on-success' : expired ? 'bg-warning text-on-warning' : 'bg-secondary-container text-on-secondary-container'}`}>
-              Session {status.toLowerCase()}
-            </span>
-            <span className="text-sm text-on-surface-variant">{progress.completed} of {progress.total} required learning nodes complete</span>
-          </div>
+    <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-5 sm:px-6 sm:py-7">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary">One thing at a time · {status}</p>
+          <h1 className="mt-1 truncate font-display text-xl font-bold tracking-tight text-on-surface sm:text-2xl">{session.contract.agreed_goal}</h1>
+          <p className="mt-1 text-xs text-on-surface-variant">{progress.completed} of {progress.total} required learning nodes complete</p>
+        </div>
+        <HomeLink />
+      </header>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-3">
+          <SessionTimer
+            session={session}
+            isMutating={sessionState.isMutating}
+            onExtend={sessionState.extend}
+          />
+        </div>
+        <div className="min-w-0 lg:col-span-4">
+          <LearningGPS
+            session={session}
+            isMutating={sessionState.isMutating}
+            onReplan={sessionState.replan}
+            onExtend={sessionState.extend}
+          />
+        </div>
+        <div className="min-w-0 lg:col-span-5">
+          <KnowledgeGraph
+            nodes={session.graph.nodes}
+            selectedNodeId={selectedNode?.node_id ?? null}
+            onSelectNode={(node: KnowledgeNode) => setSelection({ sessionId, nodeId: node.node_id })}
+          />
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:mt-6 lg:grid-cols-12 lg:gap-6">
+        <section className="min-w-0 rounded-gadget bg-surface-container-lowest p-6 sm:p-8 lg:col-span-5" aria-labelledby="current-lesson-title">
+          {completed ? (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-success">Session complete</p>
+              <h2 id="current-lesson-title" className="mt-2 font-display text-2xl font-bold text-on-surface">Your progress is ready to review</h2>
+              <p className="mt-3 text-on-surface-variant">Your learning session has ended. Your progress remains available for review.</p>
+            </>
+          ) : expired ? (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warning">Session paused</p>
+              <h2 id="current-lesson-title" className="mt-2 font-display text-2xl font-bold text-on-surface">Session time has ended</h2>
+              <p className="mt-3 text-on-surface-variant">Extend your session above to continue learning or review completed lessons.</p>
+            </>
+          ) : (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary">Current learning node</p>
+              {selectedNode ? (
+                <>
+                  <h2 id="current-lesson-title" className="mt-2 font-display text-2xl font-bold text-on-surface">{selectedNode.title}</h2>
+                  <p className="mt-3 text-on-surface-variant">{selectedNode.description}</p>
+                  {selectedNode.status === 'completed' && <p className="mt-4 text-sm font-semibold text-success">Completed · available to review</p>}
+                </>
+              ) : (
+                <p id="current-lesson-title" className="mt-3 text-on-surface-variant">There are no learning nodes available in this session.</p>
+              )}
+            </>
+          )}
         </section>
 
-        {completed ? (
-          <section className="rounded-gadget bg-success/10 p-6 sm:p-8">
-            <h2 className="font-display text-2xl font-bold text-on-surface">Session complete</h2>
-            <p className="mt-2 text-on-surface-variant">Your learning session has ended. Your progress remains available for review.</p>
-          </section>
-        ) : expired ? (
-          <section className="rounded-gadget bg-warning/20 p-6 sm:p-8">
-            <h2 className="font-display text-2xl font-bold text-on-surface">Session time has ended</h2>
-            <p className="mt-2 text-on-surface-variant">This session has expired. Extend your session to continue learning or review completed lessons.</p>
-          </section>
-        ) : (
-          <section className="rounded-gadget bg-surface-container-low p-6 sm:p-8">
-            <p className="text-sm font-semibold tracking-wide text-secondary">CURRENT LEARNING NODE</p>
-            {selectedNode ? (
-              <>
-                <h2 className="mt-2 font-display text-2xl font-bold text-on-surface">{selectedNode.title}</h2>
-                <p className="mt-3 max-w-3xl text-on-surface-variant">{selectedNode.description}</p>
-                {selectedNode.status === 'completed' && (
-                  <p className="mt-4 text-sm font-semibold text-success">Completed · available to review</p>
-                )}
-              </>
-            ) : (
-              <p className="mt-3 text-on-surface-variant">There are no learning nodes available in this session.</p>
-            )}
-          </section>
-        )}
-
-        {sessionState.mutationError && <p className="text-sm text-error" role="alert">{sessionState.mutationError}</p>}
+        <section className="min-w-0 rounded-gadget bg-surface-container-low p-6 sm:p-8 lg:col-span-7" aria-labelledby="practice-title">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-variant">Practice</p>
+          <h2 id="practice-title" className="mt-2 font-display text-2xl font-bold text-on-surface">Assessment workspace</h2>
+          <p className="mt-3 max-w-xl text-on-surface-variant">Assessment integration will be available here when it is connected to your learning session.</p>
+        </section>
       </div>
+
+      {sessionState.mutationError && <p className="mt-4 text-sm text-error" role="alert">{sessionState.mutationError}</p>}
     </main>
   )
 }

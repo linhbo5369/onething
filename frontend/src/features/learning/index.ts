@@ -1,4 +1,6 @@
 export { LearningWorkspace } from './LearningWorkspace'
+export { KnowledgeGraph } from './KnowledgeGraph'
+export { layoutKnowledgeGraph } from './graphLayout'
 export {
   getEligibleNodes,
   getRemainingTimeSeconds,
