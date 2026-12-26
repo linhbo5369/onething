@@ -1,4 +1,6 @@
 export { LearningWorkspace } from './LearningWorkspace'
+export { LearningLesson } from './LearningLesson'
+export { useLearningLesson } from './useLearningLesson'
 export { KnowledgeGraph } from './KnowledgeGraph'
 export { layoutKnowledgeGraph } from './graphLayout'
 export {

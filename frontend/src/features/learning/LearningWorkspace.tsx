@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import type { KnowledgeNode } from '../../shared/api/types'
 import { KnowledgeGraph } from './KnowledgeGraph'
 import { LearningGPS } from './LearningGPS'
+import { LearningLesson } from './LearningLesson'
 import { SessionTimer } from './SessionTimer'
 import { getRemainingTimeSeconds, getRequiredNodeProgress, getSelectedNode, isNodeEligible } from './learningSelectors'
 import { useLearningSession } from './useLearningSession'
@@ -23,6 +24,12 @@ export function LearningWorkspace() {
   const sessionId = searchParams.get('session_id')?.trim() || null
   const sessionState = useLearningSession(sessionId)
   const [selection, setSelection] = useState<{ sessionId: string; nodeId: string } | null>(null)
+  const selectionRef = useRef(selection)
+
+  function selectNode(nextSelection: { sessionId: string; nodeId: string } | null) {
+    selectionRef.current = nextSelection
+    setSelection(nextSelection)
+  }
 
   if (!sessionId) {
     return (
@@ -100,40 +107,49 @@ export function LearningWorkspace() {
           <KnowledgeGraph
             nodes={session.graph.nodes}
             selectedNodeId={selectedNode?.node_id ?? null}
-            onSelectNode={(node: KnowledgeNode) => setSelection({ sessionId, nodeId: node.node_id })}
+            onSelectNode={(node: KnowledgeNode) => selectNode({ sessionId, nodeId: node.node_id })}
           />
         </div>
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:mt-6 lg:grid-cols-12 lg:gap-6">
-        <section className="min-w-0 rounded-gadget bg-surface-container-lowest p-6 sm:p-8 lg:col-span-5" aria-labelledby="current-lesson-title">
-          {completed ? (
-            <>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-success">Session complete</p>
-              <h2 id="current-lesson-title" className="mt-2 font-display text-2xl font-bold text-on-surface">Your progress is ready to review</h2>
-              <p className="mt-3 text-on-surface-variant">Your learning session has ended. Your progress remains available for review.</p>
-            </>
-          ) : expired ? (
-            <>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warning">Session paused</p>
-              <h2 id="current-lesson-title" className="mt-2 font-display text-2xl font-bold text-on-surface">Session time has ended</h2>
-              <p className="mt-3 text-on-surface-variant">Extend your session above to continue learning or review completed lessons.</p>
-            </>
-          ) : (
-            <>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary">Current learning node</p>
-              {selectedNode ? (
-                <>
-                  <h2 id="current-lesson-title" className="mt-2 font-display text-2xl font-bold text-on-surface">{selectedNode.title}</h2>
-                  <p className="mt-3 text-on-surface-variant">{selectedNode.description}</p>
-                  {selectedNode.status === 'completed' && <p className="mt-4 text-sm font-semibold text-success">Completed · available to review</p>}
-                </>
-              ) : (
-                <p id="current-lesson-title" className="mt-3 text-on-surface-variant">There are no learning nodes available in this session.</p>
-              )}
-            </>
-          )}
-        </section>
+        {completed ? (
+          <section className="min-w-0 rounded-gadget bg-surface-container-lowest p-6 sm:p-8 lg:col-span-5" aria-labelledby="current-lesson-title">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-success">Session complete</p>
+            <h2 id="current-lesson-title" className="mt-2 font-display text-2xl font-bold text-on-surface">Your progress is ready to review</h2>
+            <p className="mt-3 text-on-surface-variant">Your learning session has ended. Your progress remains available for review.</p>
+          </section>
+        ) : expired ? (
+          <section className="min-w-0 rounded-gadget bg-surface-container-lowest p-6 sm:p-8 lg:col-span-5" aria-labelledby="current-lesson-title">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warning">Session paused</p>
+            <h2 id="current-lesson-title" className="mt-2 font-display text-2xl font-bold text-on-surface">Session time has ended</h2>
+            <p className="mt-3 text-on-surface-variant">Extend your session above to continue learning or review completed lessons.</p>
+          </section>
+        ) : (
+          <LearningLesson
+            sessionId={sessionId}
+            node={selectedNode}
+            eligible={Boolean(selectedNode && isNodeEligible(selectedNode, session.graph.nodes))}
+            active={session.status === 'active' && !expired}
+            goalVersion={session.contract.goal_version}
+            graphVersion={session.graph.graph_version}
+            isMutating={sessionState.isMutating}
+            onComplete={async nodeId => {
+              if (selectedNode?.node_id !== nodeId || selectedNode.status === 'completed' || sessionState.isMutating) return
+              const result = await sessionState.completeNode(nodeId)
+              if (!result) return
+              const updatedSession = 'session' in result ? result.session : result
+              const nextNode = getSelectedNode(updatedSession)
+              const currentSelection = selectionRef.current
+              const selectedAtCompletion = currentSelection?.sessionId === sessionId
+                ? currentSelection.nodeId
+                : nodeId
+              if (selectedAtCompletion === nodeId) {
+                selectNode(nextNode ? { sessionId, nodeId: nextNode.node_id } : null)
+              }
+            }}
+          />
+        )}
 
         <section className="min-w-0 rounded-gadget bg-surface-container-low p-6 sm:p-8 lg:col-span-7" aria-labelledby="practice-title">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-variant">Practice</p>
