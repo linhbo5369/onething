@@ -18,3 +18,11 @@ export function getProofRecord(recordId: string, signal?: AbortSignal) {
         signal,
     )
 }
+
+export function submitGitAssessment(request: {
+    session_id: string
+    challenge_id: string
+    goal_version: number
+}) {
+    return api.post<ProofOfLearning>('/assessment', request)
+}
