@@ -1,8 +1,12 @@
 import { useState } from 'react'
 import { ApiRequestError } from '../../shared/api/client'
 import type { ProofOfLearning } from '../../shared/api/types'
+import { Badge } from '../../shared/ui/Badge'
+import { Button } from '../../shared/ui/Button'
+import { Card } from '../../shared/ui/Card'
 import { buildProofRows } from './buildProofRows'
 import { submitMcq } from './evidenceApi'
+import { McqQuestion } from './McqQuestion'
 import { ProofDetails } from './ProofRecordView'
 
 type McqChallengeProps = {
@@ -64,48 +68,139 @@ function McqForm(props: McqChallengeProps) {
         }
     }
 
+    function handleRetry() {
+        setProof(null)
+        setSelectedId('')
+        setError('')
+    }
+
     if (proof) {
         return (
-            <ProofDetails
-                proof={proof}
-                contract={{
-                    session_id: props.sessionId,
-                    challenge_id: props.challengeId,
-                    goal_version: props.goalVersion,
-                    success_criteria: props.criteria,
-                }}
-            />
+            <div className="flex min-w-0 flex-col gap-4">
+                <ProofDetails
+                    proof={proof}
+                    contract={{
+                        session_id: props.sessionId,
+                        challenge_id: props.challengeId,
+                        goal_version: props.goalVersion,
+                        success_criteria: props.criteria,
+                    }}
+                />
+
+                {(proof.status === 'partial' ||
+                    proof.status === 'not_yet') && (
+                        <Card className="grid min-w-0 gap-3">
+                            <h3 className="font-display text-base font-semibold">
+                                Keep learning
+                            </h3>
+
+                            <p className="text-sm leading-relaxed text-on-surface-variant">
+                                Review the feedback above and try answering again.
+                            </p>
+
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="lg"
+                                fullWidth
+                                disabled={submitting || stale}
+                                onClick={handleRetry}
+                            >
+                                Try again
+                            </Button>
+                        </Card>
+                    )}
+            </div>
         )
     }
 
     return (
         <form
+            className="flex min-w-0 flex-col gap-4 rounded-gadget bg-surface-container p-4 sm:p-6"
             onSubmit={event => {
                 event.preventDefault()
                 void handleSubmit()
             }}
         >
-            <fieldset disabled={submitting || stale}>
-                <legend>{props.question}</legend>
-                {props.options.map(option => (
-                    <label key={option.option_id} style={{ display: 'block' }}>
-                        <input
-                            type="radio"
-                            name="mcq-answer"
-                            value={option.option_id}
-                            checked={selectedId === option.option_id}
-                            onChange={() => setSelectedId(option.option_id)}
-                        />
-                        {' '}{option.text}
-                    </label>
-                ))}
-            </fieldset>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-xl font-bold text-on-surface">
+                    Knowledge Check
+                </h2>
 
-            <button type="submit" disabled={!selectedId || submitting || stale}>
-                {submitting ? 'Submitting…' : 'Submit answer'}
-            </button>
+                <Badge tone="info">
+                    MCQ
+                </Badge>
+            </div>
 
-            {error && <p role="alert">{error}</p>}
+            <Card className="min-w-0">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+                    Select one answer
+                </p>
+
+                <fieldset
+                    disabled={submitting || stale}
+                    className="grid min-w-0 gap-3"
+                >
+                    <legend className="mb-4 w-full min-w-0 break-words font-display text-lg font-semibold leading-relaxed text-on-surface">
+                        <McqQuestion question={props.question} />
+                    </legend>
+
+                    {props.options.map((option, index) => (
+                        <label
+                            key={option.option_id}
+                            className={`relative flex min-w-0 items-center gap-3 rounded-tile p-3 transition-colors sm:p-4 ${submitting || stale
+                                ? 'cursor-not-allowed opacity-60'
+                                : 'cursor-pointer'
+                                } ${selectedId === option.option_id
+                                    ? 'bg-secondary-container text-on-secondary-container'
+                                    : 'bg-surface-container-low text-on-surface hover:bg-pastel-butter'
+                                }`}
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${selectedId === option.option_id
+                                    ? 'bg-secondary text-on-secondary'
+                                    : 'bg-surface-container-lowest text-on-surface-variant'
+                                    }`}
+                            >
+                                {String.fromCharCode(65 + index)}
+                            </span>
+
+                            <span className="min-w-0 flex-1 break-words text-sm font-medium leading-relaxed">
+                                {option.text}
+                            </span>
+
+                            <input
+                                type="radio"
+                                name="mcq-answer"
+                                value={option.option_id}
+                                checked={selectedId === option.option_id}
+                                onChange={() => setSelectedId(option.option_id)}
+                                className="size-5 shrink-0 accent-secondary"
+                            />
+                        </label>
+                    ))}
+                </fieldset>
+            </Card>
+
+            {error && (
+                <p
+                    role="alert"
+                    className="break-words rounded-tile bg-error-container p-3 text-sm text-on-error-container"
+                >
+                    {error}
+                </p>
+            )}
+
+            <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                disabled={!selectedId || submitting || stale}
+            >
+                {submitting ? 'Submitting…' : 'Finish & View Proof'}
+            </Button>
         </form>
     )
 }
