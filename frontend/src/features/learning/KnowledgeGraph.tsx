@@ -26,12 +26,19 @@ export function KnowledgeGraph({ nodes, selectedNodeId, onSelectNode }: Knowledg
   const visibleNodes = layout.nodes.filter(item => item.node.status !== 'skipped')
   const visibleIndices = new Set(visibleNodes.map(item => item.index))
   const visibleEdges = layout.edges.filter(edge => visibleIndices.has(edge.from) && visibleIndices.has(edge.to))
-  const layoutWidth = Math.max(layout.width, NODE_WIDTH)
-  const layoutHeight = Math.max(layout.height, NODE_HEIGHT)
+  const layoutWidth = Math.max(
+    NODE_WIDTH,
+    ...visibleNodes.map(item => item.x + NODE_WIDTH),
+  )
+
+  const layoutHeight = Math.max(
+    NODE_HEIGHT,
+    ...visibleNodes.map(item => item.y + NODE_HEIGHT),
+  )
 
   if (nodes.length === 0 || layout.nodes.length === 0) {
     return (
-      <section className="min-w-0 rounded-gadget bg-surface-container-lowest p-6" aria-labelledby="knowledge-graph-title">
+      <section className="flex h-full min-w-0 flex-col rounded-gadget bg-surface-container-lowest p-5 lg:p-6" aria-labelledby="knowledge-graph-title">
         <h2 id="knowledge-graph-title" className="font-display text-xl font-bold text-on-surface">Your knowledge graph</h2>
         <p className="mt-3 text-sm text-on-surface-variant">No valid learning nodes are available in this session yet.</p>
       </section>
@@ -39,11 +46,11 @@ export function KnowledgeGraph({ nodes, selectedNodeId, onSelectNode }: Knowledg
   }
 
   return (
-    <section className="min-w-0 rounded-gadget bg-surface-container-lowest p-6" aria-labelledby="knowledge-graph-title">
+    <section className="flex h-full min-w-0 flex-col rounded-gadget bg-surface-container-lowest p-5 lg:p-6" aria-labelledby="knowledge-graph-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="knowledge-graph-title"
-          className="text-sm font-medium text-on-surface"
+          className="font-display text-sm font-semibold text-on-surface"
         >
           Dynamic Knowledge Graph
         </h2>
@@ -56,7 +63,11 @@ export function KnowledgeGraph({ nodes, selectedNodeId, onSelectNode }: Knowledg
         </span>
       </div>
 
-      <div className="mt-4 max-h-40 overflow-auto pb-2" tabIndex={0} aria-label="Scrollable learning graph">
+      <div
+        className="mt-4 min-w-0 overflow-x-auto px-1 py-2 focus-visible:outline-2 focus-visible:outline-secondary"
+        tabIndex={0}
+        aria-label="Scrollable learning graph"
+      >
         <div className="relative" style={{ width: layoutWidth, height: layoutHeight }}>
           <svg
             className="pointer-events-none absolute left-0 top-0 overflow-visible"
@@ -113,17 +124,19 @@ export function KnowledgeGraph({ nodes, selectedNodeId, onSelectNode }: Knowledg
             const eligible = isNodeEligible(node, nodes)
             const selectable = eligible && (node.status === 'completed' || node.status === 'active' || node.status === 'pending')
             const selected = selectedNodeId === node.node_id
-            const className = `absolute flex items-center justify-center rounded-full px-2 text-center text-xs font-semibold leading-tight transition-colors duration-150 ${
+            const className = `absolute flex items-center justify-center rounded-full px-2 text-center text-xs font-medium leading-tight transition-colors duration-150 ${
               selected
-                ? 'bg-tertiary-container text-on-tertiary-container'
+                ? 'bg-primary text-on-primary'
                 : node.status === 'completed'
                   ? 'bg-secondary-container text-on-secondary-container'
                   : node.status === 'active'
-                    ? 'bg-tertiary-container text-on-tertiary-container'
-                    : 'bg-surface-container text-on-surface-variant'
+                    ? 'bg-pastel-aqua text-on-pastel-aqua'
+                    : eligible
+                      ? 'bg-surface-container text-on-surface'
+                      : 'bg-surface-container-low text-on-surface-variant opacity-60'
             } ${
               selectable
-                ? 'cursor-pointer hover:bg-secondary-container'
+                ? 'cursor-pointer hover:brightness-95'
                 : 'cursor-default'
             } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`
             const content = (
@@ -172,11 +185,11 @@ export function KnowledgeGraph({ nodes, selectedNodeId, onSelectNode }: Knowledg
       </div>
 
       {deferred.length > 0 && (
-        <div className="mt-5" aria-labelledby="deferred-nodes-title">
+        <div className="mt-4" aria-labelledby="deferred-nodes-title">
           <h3 id="deferred-nodes-title" className="text-sm font-semibold text-on-surface">Deferred</h3>
           <ul className="mt-2 flex flex-wrap gap-2">
             {deferred.map(node => (
-              <li key={node.node_id} className="max-w-full truncate rounded-full bg-surface-container-low px-3 py-1.5 text-xs text-on-surface-variant" title={node.title}>
+              <li key={node.node_id} className="max-w-full break-words rounded-full bg-surface-container px-3 py-1.5 text-xs text-on-surface-variant" title={node.title}>
                 {node.title}
               </li>
             ))}

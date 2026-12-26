@@ -21,10 +21,10 @@ export interface KnowledgeGraphLayout {
   height: number
 }
 
-export const NODE_WIDTH = 132
-export const NODE_HEIGHT = 40
-const COLUMN_GAP = 20
-const ROW_GAP = 10
+export const NODE_WIDTH = 104
+export const NODE_HEIGHT = 36
+export const COLUMN_GAP = 18
+export const ROW_GAP = 8
 
 function compareNodeIds(left: GraphLayoutNode, right: GraphLayoutNode): number {
   return left.node.node_id.localeCompare(right.node.node_id) || left.index - right.index
