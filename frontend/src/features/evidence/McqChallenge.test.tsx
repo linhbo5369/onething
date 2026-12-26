@@ -57,7 +57,7 @@ it('submits the selected option ID and displays the returned proof', async () =>
     render(<McqChallenge {...props} />)
 
     const submit = screen.getByRole<HTMLButtonElement>('button', {
-        name: 'Submit answer',
+        name: 'Finish & View Proof',
     })
     expect(submit.disabled).toBe(true)
 
@@ -85,7 +85,7 @@ it('locks a stale submission and clears the selection for the new goal', async (
     const view = render(<McqChallenge {...props} />)
 
     fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('Reopen the current challenge')
@@ -110,7 +110,7 @@ it('calls onAssessed once for every successful proof status', async () => {
         render(<McqChallenge {...props} onAssessed={onAssessed} />)
 
         fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
 
         await screen.findByRole('heading', { name: proof.agreed_goal })
         expect(onAssessed).toHaveBeenCalledTimes(1)
@@ -128,7 +128,7 @@ it('ignores callback exceptions and supports assessment without a callback', asy
 
     render(<McqChallenge {...props} onAssessed={onAssessed} />)
     fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
 
     expect(await screen.findByRole('heading', { name: proof.agreed_goal })).toBeTruthy()
     expect(onAssessed).toHaveBeenCalledTimes(1)
@@ -137,7 +137,7 @@ it('ignores callback exceptions and supports assessment without a callback', asy
 
     render(<McqChallenge {...props} />)
     fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
     expect(await screen.findByRole('heading', { name: proof.agreed_goal })).toBeTruthy()
 })
 
@@ -149,7 +149,7 @@ it('does not call onAssessed when the assessment API rejects', async () => {
     render(<McqChallenge {...props} onAssessed={onAssessed} />)
 
     fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
 
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(onAssessed).not.toHaveBeenCalled()
@@ -162,7 +162,7 @@ it('locks a STALE_GOAL_VERSION response', async () => {
     render(<McqChallenge {...props} />)
 
     fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
 
     expect((await screen.findByRole('alert')).textContent).toContain(
         'Reopen the current challenge',
@@ -182,7 +182,7 @@ it('allows MCQ submission retry after SESSION_NOT_ACTIVE', async () => {
     render(<McqChallenge {...props} />)
 
     fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
 
     expect((await screen.findByRole('alert')).textContent).toContain(
         'Session is not active.',
@@ -190,7 +190,7 @@ it('allows MCQ submission retry after SESSION_NOT_ACTIVE', async () => {
     expect(screen.getByRole('radio', { name: 'Queue' }).closest('fieldset'))
         .toHaveProperty('disabled', false)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
     expect(await screen.findByRole('heading', { name: proof.agreed_goal }))
         .toBeTruthy()
     expect(submitMcq).toHaveBeenCalledTimes(2)
@@ -203,7 +203,7 @@ it('does not lock an unrelated 409 response', async () => {
     render(<McqChallenge {...props} />)
 
     fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
 
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.getByRole('radio', { name: 'Queue' }).closest('fieldset'))
@@ -232,7 +232,7 @@ it('displays proof feedback even when the selected answer is incorrect', async (
     )
 
     fireEvent.click(
-        screen.getByRole('button', { name: 'Submit answer' }),
+        screen.getByRole('button', { name: 'Finish & View Proof' }),
     )
 
     expect(submitMcq).toHaveBeenCalledWith({
@@ -263,7 +263,7 @@ it('does not display proof when the API rejects an invalid answer', async () => 
     )
 
     fireEvent.click(
-        screen.getByRole('button', { name: 'Submit answer' }),
+        screen.getByRole('button', { name: 'Finish & View Proof' }),
     )
 
     expect(
@@ -278,3 +278,201 @@ it('does not display proof when the API rejects an invalid answer', async () => 
 
     expect(submitMcq).toHaveBeenCalledTimes(1)
 })
+
+it('allows changing the selected answer before submission', async () => {
+    vi.mocked(submitMcq).mockResolvedValue(proof)
+
+    render(<McqChallenge {...props} />)
+
+    const stack = screen.getByRole<HTMLInputElement>(
+        'radio',
+        { name: 'Stack' },
+    )
+
+    const queue = screen.getByRole<HTMLInputElement>(
+        'radio',
+        { name: 'Queue' },
+    )
+
+    const submit = screen.getByRole<HTMLButtonElement>(
+        'button',
+        { name: 'Finish & View Proof' },
+    )
+
+    expect(submit.disabled).toBe(true)
+    expect(stack.checked).toBe(false)
+    expect(queue.checked).toBe(false)
+
+    fireEvent.click(stack)
+
+    expect(stack.checked).toBe(true)
+    expect(queue.checked).toBe(false)
+    expect(submit.disabled).toBe(false)
+
+    fireEvent.click(queue)
+
+    expect(stack.checked).toBe(false)
+    expect(queue.checked).toBe(true)
+
+    expect(submitMcq).not.toHaveBeenCalled()
+
+    fireEvent.click(submit)
+
+    expect(submitMcq).toHaveBeenCalledTimes(1)
+
+    expect(submitMcq).toHaveBeenCalledWith({
+        session_id: props.sessionId,
+        challenge_id: props.challengeId,
+        goal_version: props.goalVersion,
+        selected_option_id: 'b',
+    })
+
+    expect(
+        await screen.findByRole('heading', {
+            name: proof.agreed_goal,
+        }),
+    ).toBeTruthy()
+})
+
+it.each(['not_yet', 'partial'] as const)(
+    'allows retry after %s and completes after a correct answer',
+    async (status) => {
+        const failedProof: ProofOfLearning = {
+            ...proof,
+            record_id: 'record-failed',
+            status,
+            evidence: [
+                {
+                    ...proof.evidence[0],
+                    evidence_id: 'evidence-failed',
+                    passed: false,
+                    feedback: 'Stack follows LIFO, not FIFO.',
+                },
+            ],
+        }
+
+        const onAssessed = vi.fn()
+
+        vi.mocked(submitMcq)
+            .mockResolvedValueOnce(failedProof)
+            .mockResolvedValueOnce(proof)
+
+        render(
+            <McqChallenge
+                {...props}
+                onAssessed={onAssessed}
+            />,
+        )
+
+        fireEvent.click(
+            screen.getByRole('radio', {
+                name: 'Stack',
+            }),
+        )
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Finish & View Proof',
+            }),
+        )
+
+        expect(
+            await screen.findByText(
+                'Stack follows LIFO, not FIFO.',
+            ),
+        ).toBeTruthy()
+
+        expect(submitMcq).toHaveBeenCalledTimes(1)
+
+        expect(submitMcq).toHaveBeenNthCalledWith(1, {
+            session_id: props.sessionId,
+            challenge_id: props.challengeId,
+            goal_version: props.goalVersion,
+            selected_option_id: 'a',
+        })
+
+        expect(onAssessed).toHaveBeenCalledTimes(1)
+
+        expect(onAssessed).toHaveBeenNthCalledWith(
+            1,
+            failedProof,
+        )
+
+        const retry = screen.getByRole('button', {
+            name: 'Try again',
+        })
+
+        fireEvent.click(retry)
+
+        expect(
+            screen.queryByText(
+                'Stack follows LIFO, not FIFO.',
+            ),
+        ).toBeNull()
+
+        expect(
+            screen.queryByRole('alert'),
+        ).toBeNull()
+
+        const stack = screen.getByRole<HTMLInputElement>(
+            'radio',
+            { name: 'Stack' },
+        )
+
+        const queue = screen.getByRole<HTMLInputElement>(
+            'radio',
+            { name: 'Queue' },
+        )
+
+        const submit = screen.getByRole<HTMLButtonElement>(
+            'button',
+            { name: 'Finish & View Proof' },
+        )
+
+        expect(stack.checked).toBe(false)
+        expect(queue.checked).toBe(false)
+        expect(submit.disabled).toBe(true)
+
+        expect(submitMcq).toHaveBeenCalledTimes(1)
+        expect(onAssessed).toHaveBeenCalledTimes(1)
+
+        fireEvent.click(queue)
+
+        expect(queue.checked).toBe(true)
+        expect(submit.disabled).toBe(false)
+
+        fireEvent.click(submit)
+
+        expect(
+            await screen.findByText(
+                'Queue follows FIFO.',
+            ),
+        ).toBeTruthy()
+
+        expect(
+            screen.getByText('Outcome: Passed'),
+        ).toBeTruthy()
+
+        expect(
+            screen.queryByRole('button', {
+                name: 'Try again',
+            }),
+        ).toBeNull()
+
+        expect(submitMcq).toHaveBeenCalledTimes(2)
+
+        expect(submitMcq).toHaveBeenNthCalledWith(2, {
+            session_id: props.sessionId,
+            challenge_id: props.challengeId,
+            goal_version: props.goalVersion,
+            selected_option_id: 'b',
+        })
+
+        expect(onAssessed).toHaveBeenCalledTimes(2)
+
+        expect(onAssessed).toHaveBeenNthCalledWith(
+            2,
+            proof,
+        )
+    },
+)
