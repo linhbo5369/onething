@@ -1,8 +1,279 @@
+from __future__ import annotations
+
+from typing import Literal
+from uuid import uuid4
+
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, ValidationError
 
-router = APIRouter(prefix="/discovery", tags=["discovery"])
+from app.discovery.validators import validate_initial_graph
+from app.llm.client import LLMError, generate_structured
+from app.schemas.common import SuccessCriterion
+from app.schemas.discovery import (
+    ContractRequest,
+    ContractResponse,
+    DiagnoseRequest,
+    DiagnoseResponse,
+    DiscoverRequest,
+    DiscoverResponse,
+    KnowledgeGraph,
+    KnowledgeNode,
+    LearningContract,
+)
+from app.schemas.evidence import Challenge, MCQContent
+from app.schemas.public import (
+    PublicContractResponse,
+    to_public_contract_response,
+)
+from app.store import store
+
+router = APIRouter(tags=["discovery"])
 
 
-@router.get("")
-async def discovery_placeholder() -> dict[str, str]:
-    return {"status": "not_implemented"}
+class _GeneratedNode(BaseModel):
+    node_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    estimated_minutes: int = Field(ge=1)
+    prerequisite_ids: list[str] = Field(default_factory=list)
+    importance: float = Field(ge=0, le=1)
+    mastery_estimate: float = Field(ge=0, le=1)
+    required: bool = False
+
+
+class _GeneratedChallenge(BaseModel):
+    type: Literal["mcq", "teach_back"]
+    title: str = Field(min_length=1)
+    instructions: str = Field(min_length=1)
+    success_criteria: list[SuccessCriterion] = Field(min_length=1)
+    mcq: MCQContent | None = None
+
+    def validate_type(self) -> None:
+        if self.type == "mcq" and self.mcq is None:
+            raise ValueError("MCQ challenge requires MCQ content")
+        if self.type == "teach_back" and self.mcq is not None:
+            raise ValueError("Teach-back challenge cannot include MCQ content")
+
+
+class _ContractGeneration(BaseModel):
+    agreed_goal: str = Field(min_length=1)
+    assessment_reserve_minutes: int = Field(ge=1)
+    nodes: list[_GeneratedNode]
+    required_node_ids: list[str] = Field(min_length=1)
+    success_criteria: list[SuccessCriterion] = Field(min_length=1)
+    challenge: _GeneratedChallenge
+
+
+def _safe_generation_error() -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": {
+                "code": "AI_GENERATION_FAILED",
+                "message": "AI generation is temporarily unavailable or returned invalid data.",
+            }
+        },
+    )
+
+
+def _is_valid_generated_challenge(challenge: _GeneratedChallenge) -> bool:
+    if challenge.type == "mcq":
+        return challenge.mcq is not None
+    return challenge.mcq is None
+
+
+def _criteria_match(
+    contract_criteria: list[SuccessCriterion],
+    challenge_criteria: list[SuccessCriterion],
+) -> bool:
+    return contract_criteria == challenge_criteria
+
+
+def _build_contract_response(
+    request: ContractRequest, generated: _ContractGeneration
+) -> ContractResponse:
+    if not generated.agreed_goal.strip():
+        raise ValueError("Generated goal is empty")
+    if not generated.assessment_reserve_minutes < request.time_budget_minutes:
+        raise ValueError("Assessment reserve exceeds the time budget")
+    if not _criteria_match(generated.success_criteria, generated.challenge.success_criteria):
+        raise ValueError("Contract and challenge criteria do not match")
+    if not _is_valid_generated_challenge(generated.challenge):
+        raise ValueError("Generated challenge content does not match its type")
+
+    provider_node_ids = [node.node_id for node in generated.nodes]
+    if len(provider_node_ids) != len(set(provider_node_ids)):
+        raise ValueError("Generated node IDs must be unique")
+    node_id_map = {provider_id: str(uuid4()) for provider_id in provider_node_ids}
+    if any(node_id not in node_id_map for node_id in generated.required_node_ids):
+        raise ValueError("Required nodes must reference generated graph nodes")
+    if len(generated.required_node_ids) != len(set(generated.required_node_ids)):
+        raise ValueError("Required node IDs must be unique")
+
+    criterion_id_map = {
+        criterion.criterion_id: str(uuid4())
+        for criterion in generated.success_criteria
+    }
+    if len(criterion_id_map) != len(generated.success_criteria):
+        raise ValueError("Generated criterion IDs must be unique")
+
+    contract_id = str(uuid4())
+    challenge_id = str(uuid4())
+    criteria = [
+        criterion.model_copy(update={"criterion_id": criterion_id_map[criterion.criterion_id]})
+        for criterion in generated.success_criteria
+    ]
+    contract = LearningContract(
+        contract_id=contract_id,
+        contract_version=1,
+        goal_version=1,
+        topic=request.topic,
+        agreed_goal=generated.agreed_goal.strip(),
+        time_budget_minutes=request.time_budget_minutes,
+        assessment_reserve_minutes=generated.assessment_reserve_minutes,
+        required_node_ids=[node_id_map[node_id] for node_id in generated.required_node_ids],
+        challenge_id=challenge_id,
+        success_criteria=criteria,
+    )
+    graph = KnowledgeGraph(
+        contract_id=contract_id,
+        goal_version=1,
+        graph_version=1,
+        nodes=[
+            KnowledgeNode(
+                node_id=node_id_map[node.node_id],
+                title=node.title,
+                description=node.description,
+                estimated_minutes=node.estimated_minutes,
+                prerequisite_ids=[node_id_map.get(dep, dep) for dep in node.prerequisite_ids],
+                importance=node.importance,
+                # Learner-supplied estimates are not treated as demonstrated mastery.
+                mastery_estimate=0.0,
+                required=node.required,
+                status="pending",
+                evidence_ids=[],
+            )
+            for node in generated.nodes
+        ],
+    )
+    mcq = generated.challenge.mcq
+    if mcq is not None:
+        option_id_map = {
+            option.option_id: str(uuid4()) for option in mcq.options
+        }
+        mcq = mcq.model_copy(
+            deep=True,
+            update={
+                "options": [
+                    option.model_copy(
+                        update={"option_id": option_id_map[option.option_id]}
+                    )
+                    for option in mcq.options
+                ],
+                "correct_option_id": option_id_map[mcq.correct_option_id],
+            },
+        )
+
+    challenge = Challenge(
+        challenge_id=challenge_id,
+        type=generated.challenge.type,
+        title=generated.challenge.title,
+        instructions=generated.challenge.instructions,
+        initial_state={},
+        success_criteria=[criterion.model_copy(deep=True) for criterion in criteria],
+        mcq=mcq,
+    )
+    response = ContractResponse(
+        contract=contract,
+        graph=graph,
+        challenge=challenge,
+        source="ai",
+    )
+    validate_initial_graph(response.contract, response.graph)
+    _validate_contract_consistency(response)
+    return response
+
+
+def _validate_contract_consistency(response: ContractResponse) -> None:
+    contract = response.contract
+    graph = response.graph
+    challenge = response.challenge
+    if contract.contract_id != graph.contract_id:
+        raise ValueError("Contract and graph IDs do not match")
+    if contract.goal_version != graph.goal_version:
+        raise ValueError("Contract and graph goal versions do not match")
+    if contract.challenge_id != challenge.challenge_id:
+        raise ValueError("Contract and challenge IDs do not match")
+    if contract.success_criteria != challenge.success_criteria:
+        raise ValueError("Contract and challenge criteria do not match")
+
+
+@router.post("/discover", response_model=DiscoverResponse)
+async def discover(request: DiscoverRequest) -> DiscoverResponse | JSONResponse:
+    try:
+        generated = await generate_structured(
+            system_prompt=(
+                "Generate useful learning options and likely blind spots for the topic. "
+                "Use topic-appropriate options, and respect the learner's selected time budget."
+            ),
+            user_prompt=request.model_dump_json(),
+            response_model=DiscoverResponse,
+        )
+        result = generated.model_copy(deep=True, update={"source": "ai"})
+        if request.time_budget_minutes is not None:
+            result.options = [
+                option.model_copy(update={"suggested_minutes": request.time_budget_minutes})
+                for option in result.options
+            ]
+        return result
+    except (LLMError, ValidationError, ValueError):
+        return _safe_generation_error()
+
+
+@router.post("/diagnose", response_model=DiagnoseResponse)
+async def diagnose(request: DiagnoseRequest) -> DiagnoseResponse | JSONResponse:
+    has_answers = bool(request.answers)
+    system_prompt = (
+        "Diagnose learning needs for the supplied topic and learning outcome. "
+        "With no answers, return useful diagnostic questions and no mastery estimates. "
+        "With answers, infer tentative mastery estimates and blind spots only from those answers; "
+        "self-reported or written answers are not verified achievement. Never claim mastery is proven."
+    )
+    try:
+        generated = await generate_structured(
+            system_prompt=system_prompt,
+            user_prompt=request.model_dump_json(),
+            response_model=DiagnoseResponse,
+        )
+        result = generated.model_copy(deep=True, update={"source": "ai"})
+        if not has_answers:
+            if not result.questions or result.mastery_estimates:
+                raise ValueError("Question-only diagnosis returned invalid result data")
+        elif any(not 0 <= estimate <= 1 for estimate in result.mastery_estimates.values()):
+            raise ValueError("Mastery estimates must be between zero and one")
+        return result
+    except (LLMError, ValidationError, ValueError):
+        return _safe_generation_error()
+
+
+@router.post("/contract", response_model=PublicContractResponse)
+async def create_contract(request: ContractRequest) -> PublicContractResponse | JSONResponse:
+    try:
+        generated = await generate_structured(
+            system_prompt=(
+                "Design a realistic learning goal, an initial 4-8 node acyclic learning graph, "
+                "and an assessment challenge. Only generate mcq or teach_back challenges. "
+                "Use stable provider-local node and criterion identifiers for references. "
+                "Mark a realistic required-node set and provide matching contract and challenge "
+                "criteria. Required nodes and all their prerequisites must fit in the learning "
+                "time after the assessment reserve. Do not create Git simulation state."
+            ),
+            user_prompt=request.model_dump_json(),
+            response_model=_ContractGeneration,
+        )
+        internal = _build_contract_response(request, generated)
+        store.save_contract(internal)
+        return to_public_contract_response(internal)
+    except (LLMError, ValidationError, ValueError, KeyError, TypeError):
+        return _safe_generation_error()
