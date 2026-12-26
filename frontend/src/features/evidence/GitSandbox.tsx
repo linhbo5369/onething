@@ -104,7 +104,10 @@ function GitSandboxForm({
             })
 
             setState(response.state)
-            setProof(null)
+
+            if (action !== 'status') {
+                setProof(null)
+            }
         } catch (err) {
             if (isStaleChallengeError(err)) {
                 setStale(true)
@@ -319,6 +322,44 @@ function GitSandboxForm({
 
                     </div>
 
+                    <div className="min-w-0 rounded-tile bg-primary p-4 text-on-primary">
+                        <h3 className="mb-3 font-mono text-xs font-medium text-pastel-aqua">
+                            Repository status
+                        </h3>
+
+                        <div className="grid gap-3 break-words font-mono text-xs leading-relaxed">
+                            <p>On branch {state.current_branch}</p>
+
+                            <div>
+                                <p className="text-pastel-aqua">
+                                    Changes not staged:
+                                </p>
+
+                                {Object.entries(state.working_tree)
+                                    .filter(([file]) => !state.staged_files.includes(file))
+                                    .map(([file, status]) => (
+                                        <p key={file} className="pl-3">
+                                            {status}: {file}
+                                        </p>
+                                    ))}
+                            </div>
+
+                            <div>
+                                <p className="text-pastel-aqua">
+                                    Staged files: {state.staged_files.length}
+                                </p>
+
+                                {state.staged_files.map(file => (
+                                    <p key={file} className="pl-3">
+                                        {file}
+                                    </p>
+                                ))}
+                            </div>
+
+                            <p>Commits: {state.commits.length}</p>
+                        </div>
+                    </div>
+
                     <button
                         className="justify-self-end rounded-pill px-3 py-2 text-sm font-medium text-on-surface-variant hover:bg-surface-container-low disabled:opacity-50"
                         onClick={() => void execute('reset')}
@@ -326,9 +367,23 @@ function GitSandboxForm({
                         Reset sandbox
                     </button>
 
-                    <button onClick={() => void assess()}>
-                        Submit assessment
-                    </button>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <button
+                            type="button"
+                            className="min-h-12 rounded-pill bg-pastel-aqua px-4 py-3 text-sm font-semibold text-on-pastel-aqua transition-colors hover:bg-tertiary-container disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={() => void execute('status')}
+                        >
+                            Run Git Check
+                        </button>
+
+                        <button
+                            type="button"
+                            className="min-h-12 rounded-pill bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-on-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={() => void assess()}
+                        >
+                            Finish &amp; View Proof
+                        </button>
+                    </div>
                 </fieldset>
             )}
 

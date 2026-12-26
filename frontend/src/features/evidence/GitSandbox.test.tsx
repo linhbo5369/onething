@@ -195,7 +195,7 @@ it('submits assessment without client-side grading data', async () => {
     render(<GitSandbox {...props} />)
 
     fireEvent.click(await screen.findByRole('button', {
-        name: 'Submit assessment',
+        name: 'Finish & View Proof',
     }))
 
     expect(
@@ -231,7 +231,7 @@ it('calls onAssessed once for every successful proof status', async () => {
 
         render(<GitSandbox {...props} onAssessed={onAssessed} />)
         fireEvent.click(await screen.findByRole('button', {
-            name: 'Submit assessment',
+            name: 'Finish & View Proof',
         }))
 
         await waitFor(() => expect(onAssessed).toHaveBeenCalledTimes(1))
@@ -250,7 +250,7 @@ it('does not call onAssessed when assessment fails and works without the callbac
 
     render(<GitSandbox {...props} onAssessed={onAssessed} />)
     fireEvent.click(await screen.findByRole('button', {
-        name: 'Submit assessment',
+        name: 'Finish & View Proof',
     }))
 
     expect(await screen.findByRole('alert')).toBeTruthy()
@@ -270,7 +270,7 @@ it('does not call onAssessed when assessment fails and works without the callbac
 
     render(<GitSandbox {...props} />)
     fireEvent.click(await screen.findByRole('button', {
-        name: 'Submit assessment',
+        name: 'Finish & View Proof',
     }))
     expect(await screen.findByText('Outcome: Partially achieved')).toBeTruthy()
 })
@@ -283,22 +283,22 @@ it('locks stale Git challenges and unlocks when any challenge version input chan
     const view = render(<GitSandbox {...props} />)
 
     fireEvent.click(await screen.findByRole('button', {
-        name: 'Submit assessment',
+        name: 'Finish & View Proof',
     }))
     expect((await screen.findByRole('alert')).textContent).toContain(
         'Reopen the current challenge',
     )
-    expect(screen.getByRole('button', { name: 'Submit assessment' }).closest('fieldset'))
+    expect(screen.getByRole('button', { name: 'Finish & View Proof' }).closest('fieldset'))
         .toHaveProperty('disabled', true)
 
     view.rerender(<GitSandbox {...props} sessionId="session-2" />)
-    expect((await screen.findByRole('button', { name: 'Submit assessment' })).closest('fieldset'))
+    expect((await screen.findByRole('button', { name: 'Finish & View Proof' })).closest('fieldset'))
         .toHaveProperty('disabled', false)
     view.rerender(<GitSandbox {...props} sessionId="session-2" challengeId="git-next" />)
-    expect((await screen.findByRole('button', { name: 'Submit assessment' })).closest('fieldset'))
+    expect((await screen.findByRole('button', { name: 'Finish & View Proof' })).closest('fieldset'))
         .toHaveProperty('disabled', false)
     view.rerender(<GitSandbox {...props} sessionId="session-2" challengeId="git-next" goalVersion={2} />)
-    expect((await screen.findByRole('button', { name: 'Submit assessment' })).closest('fieldset'))
+    expect((await screen.findByRole('button', { name: 'Finish & View Proof' })).closest('fieldset'))
         .toHaveProperty('disabled', false)
 })
 
@@ -310,13 +310,13 @@ it('locks Git challenges for CHALLENGE_MISMATCH', async () => {
 
     render(<GitSandbox {...props} />)
     fireEvent.click(await screen.findByRole('button', {
-        name: 'Submit assessment',
+        name: 'Finish & View Proof',
     }))
 
     expect((await screen.findByRole('alert')).textContent).toContain(
         'Reopen the current challenge',
     )
-    expect(screen.getByRole('button', { name: 'Submit assessment' }).closest('fieldset'))
+    expect(screen.getByRole('button', { name: 'Finish & View Proof' }).closest('fieldset'))
         .toHaveProperty('disabled', true)
 })
 
@@ -341,16 +341,16 @@ it('allows Git assessment retry after SESSION_NOT_ACTIVE', async () => {
 
     render(<GitSandbox {...props} />)
     fireEvent.click(await screen.findByRole('button', {
-        name: 'Submit assessment',
+        name: 'Finish & View Proof',
     }))
 
     expect((await screen.findByRole('alert')).textContent).toContain(
         'Session is not active.',
     )
-    expect(screen.getByRole('button', { name: 'Submit assessment' }).closest('fieldset'))
+    expect(screen.getByRole('button', { name: 'Finish & View Proof' }).closest('fieldset'))
         .toHaveProperty('disabled', false)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Submit assessment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & View Proof' }))
     expect(await screen.findByRole('heading', { name: 'Proof of learning' }))
         .toBeTruthy()
     expect(submitGitAssessment).toHaveBeenCalledTimes(2)
@@ -392,4 +392,135 @@ it('reloads sandbox when the goal version changes', async () => {
             },
         )
     })
+})
+
+it('refreshes repository status without submitting assessment', async () => {
+    vi.mocked(submitGitAction).mockResolvedValue(response())
+
+    render(<GitSandbox {...props} />)
+
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Run Git Check',
+    }))
+
+    await waitFor(() => {
+        expect(submitGitAction).toHaveBeenCalledTimes(2)
+
+        expect(
+            screen.getByRole('button', {
+                name: 'Run Git Check',
+            }).closest('fieldset'),
+        ).toHaveProperty('disabled', false)
+    })
+
+    expect(submitGitAction).toHaveBeenLastCalledWith(
+        props.sessionId,
+        {
+            challenge_id: props.challengeId,
+            goal_version: props.goalVersion,
+            action: 'status',
+            arguments: {},
+        },
+    )
+
+    expect(submitGitAssessment).not.toHaveBeenCalled()
+})
+
+it('preserves proof on status refresh and clears it after repository changes', async () => {
+    const onAssessed = vi.fn()
+
+    vi.mocked(submitGitAction)
+        .mockResolvedValueOnce(response())
+        .mockResolvedValueOnce(response())
+        .mockResolvedValueOnce(response({
+            ...initialState,
+            staged_files: ['README.md'],
+            working_tree: {
+                ...initialState.working_tree,
+                'README.md': 'modified_staged',
+            },
+        }))
+
+    const proof = {
+        record_id: 'record-partial-refresh',
+        session_id: props.sessionId,
+        challenge_id: props.challengeId,
+        goal_version: props.goalVersion,
+        agreed_goal: 'Commit only README.md.',
+        status: 'partial' as const,
+        created_at: '2026-12-26T00:00:00Z',
+        evidence: [],
+    }
+
+    vi.mocked(submitGitAssessment).mockResolvedValue(proof)
+
+    render(
+        <GitSandbox
+            {...props}
+            onAssessed={onAssessed}
+        />,
+    )
+
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Finish & View Proof',
+    }))
+
+    expect(
+        await screen.findByText('Outcome: Partially achieved'),
+    ).toBeTruthy()
+
+    expect(onAssessed).toHaveBeenCalledTimes(1)
+    expect(onAssessed).toHaveBeenCalledWith(proof)
+
+    fireEvent.click(screen.getByRole('button', {
+        name: 'Run Git Check',
+    }))
+
+    await waitFor(() => {
+        expect(submitGitAction).toHaveBeenCalledTimes(2)
+
+        expect(
+            screen.getByRole('button', {
+                name: 'Run Git Check',
+            }).closest('fieldset'),
+        ).toHaveProperty('disabled', false)
+    })
+
+    expect(
+        screen.getByText('Outcome: Partially achieved'),
+    ).toBeTruthy()
+
+    expect(submitGitAssessment).toHaveBeenCalledTimes(1)
+    expect(onAssessed).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', {
+        name: 'Stage README.md',
+    }))
+
+    expect(await screen.findByRole('button', {
+        name: 'Unstage README.md',
+    })).toBeTruthy()
+
+    expect(
+        screen.queryByRole('heading', {
+            name: 'Proof of learning',
+        }),
+    ).toBeNull()
+
+    expect(submitGitAction).toHaveBeenCalledTimes(3)
+
+    expect(submitGitAction).toHaveBeenLastCalledWith(
+        props.sessionId,
+        {
+            challenge_id: props.challengeId,
+            goal_version: props.goalVersion,
+            action: 'stage',
+            arguments: {
+                files: ['README.md'],
+            },
+        },
+    )
+
+    expect(submitGitAssessment).toHaveBeenCalledTimes(1)
+    expect(onAssessed).toHaveBeenCalledTimes(1)
 })
