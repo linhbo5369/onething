@@ -1,0 +1,177 @@
+{
+  "fixture_id": "git_30min",
+  "source": "fixture",
+  "contract": {
+    "contract_id": "contract_git_001",
+    "contract_version": 1,
+    "goal_version": 1,
+    "topic": "Git and GitHub",
+    "agreed_goal": "Create a feature branch and commit only README.md while preserving uncommitted changes in notes.txt.",
+    "time_budget_minutes": 30,
+    "assessment_reserve_minutes": 8,
+    "required_node_ids": [
+      "repo",
+      "branch",
+      "staging",
+      "commit"
+    ],
+    "challenge_id": "git_selective_commit",
+    "success_criteria": [
+      {
+        "criterion_id": "correct_branch",
+        "description": "Work on the feature/docs branch.",
+        "required": true,
+        "check_type": "current_branch",
+        "expected": {
+          "branch": "feature/docs"
+        }
+      },
+      {
+        "criterion_id": "readme_committed",
+        "description": "Commit README.md without notes.txt.",
+        "required": true,
+        "check_type": "commit_files",
+        "expected": {
+          "files": ["README.md"],
+          "exact_match": true
+        }
+      },
+      {
+        "criterion_id": "notes_preserved",
+        "description": "Keep notes.txt modified and unstaged.",
+        "required": true,
+        "check_type": "working_tree",
+        "expected": {
+          "file": "notes.txt",
+          "status": "modified_unstaged"
+        }
+      }
+    ]
+  },
+  "graph": {
+    "contract_id": "contract_git_001",
+    "goal_version": 1,
+    "graph_version": 1,
+    "nodes": [
+      {
+        "node_id": "repo",
+        "title": "Repository Basics",
+        "description": "Understand repositories and working trees.",
+        "estimated_minutes": 2,
+        "prerequisite_ids": [],
+        "importance": 1.0,
+        "mastery_estimate": 0.2,
+        "required": true,
+        "status": "pending",
+        "evidence_ids": []
+      },
+      {
+        "node_id": "branch",
+        "title": "Git Branches",
+        "description": "Create and switch to a feature branch.",
+        "estimated_minutes": 3,
+        "prerequisite_ids": ["repo"],
+        "importance": 1.0,
+        "mastery_estimate": 0.1,
+        "required": true,
+        "status": "pending",
+        "evidence_ids": []
+      },
+      {
+        "node_id": "staging",
+        "title": "Selective Staging",
+        "description": "Stage specific files instead of all changes.",
+        "estimated_minutes": 4,
+        "prerequisite_ids": ["repo"],
+        "importance": 1.0,
+        "mastery_estimate": 0.1,
+        "required": true,
+        "status": "pending",
+        "evidence_ids": []
+      },
+      {
+        "node_id": "commit",
+        "title": "Creating Commits",
+        "description": "Commit staged changes with a meaningful message.",
+        "estimated_minutes": 4,
+        "prerequisite_ids": ["branch", "staging"],
+        "importance": 1.0,
+        "mastery_estimate": 0.1,
+        "required": true,
+        "status": "pending",
+        "evidence_ids": []
+      },
+      {
+        "node_id": "remote",
+        "title": "Remote Repositories",
+        "description": "Understand local and remote repositories.",
+        "estimated_minutes": 4,
+        "prerequisite_ids": ["commit"],
+        "importance": 0.5,
+        "mastery_estimate": 0.2,
+        "required": false,
+        "status": "pending",
+        "evidence_ids": []
+      },
+      {
+        "node_id": "pr",
+        "title": "Pull Requests",
+        "description": "Understand how pull requests support collaboration.",
+        "estimated_minutes": 5,
+        "prerequisite_ids": ["remote"],
+        "importance": 0.4,
+        "mastery_estimate": 0.1,
+        "required": false,
+        "status": "pending",
+        "evidence_ids": []
+      }
+    ]
+  },
+  "challenge": {
+    "challenge_id": "git_selective_commit",
+    "type": "git",
+    "title": "Commit the Right File",
+    "instructions": "Create feature/docs, stage README.md only, and commit it. Keep notes.txt modified and unstaged.",
+    "initial_state": {
+      "current_branch": "main",
+      "branches": ["main"],
+      "working_tree": {
+        "README.md": "modified_unstaged",
+        "notes.txt": "modified_unstaged"
+      },
+      "staged_files": [],
+      "commits": []
+    },
+    "success_criteria": [
+      {
+        "criterion_id": "correct_branch",
+        "description": "Work on the feature/docs branch.",
+        "required": true,
+        "check_type": "current_branch",
+        "expected": {
+          "branch": "feature/docs"
+        }
+      },
+      {
+        "criterion_id": "readme_committed",
+        "description": "Commit README.md without notes.txt.",
+        "required": true,
+        "check_type": "commit_files",
+        "expected": {
+          "files": ["README.md"],
+          "exact_match": true
+        }
+      },
+      {
+        "criterion_id": "notes_preserved",
+        "description": "Keep notes.txt modified and unstaged.",
+        "required": true,
+        "check_type": "working_tree",
+        "expected": {
+          "file": "notes.txt",
+          "status": "modified_unstaged"
+        }
+      }
+    ]
+  }
+}

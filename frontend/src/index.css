@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  font-family: "Instrument Sans", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --primary: #222222;
+  --on-primary: #ffffff;
+  --primary-container: #eaeaea;
+  --on-primary-container: #1a1a1a;
+  --secondary: #285c60;
+  --on-secondary: #ffffff;
+  --secondary-container: #d4ecee;
+  --on-secondary-container: #143538;
+  --tertiary: #23525b;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #a8d5dd;
+  --on-tertiary-container: #102e34;
+  --success: #2d6a4f;
+  --on-success: #ffffff;
+  --warning: #9c6615;
+  --on-warning: #ffffff;
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+  --on-error-container: #93000a;
+  --background: #f7f7f7;
+  --surface: #f7f7f7;
+  --on-background: #1a1a1a;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f0f0f0;
+  --surface-container: #e8e8e8;
+  --surface-container-high: #e0e0e0;
+  --surface-container-highest: #d6d6d6;
+  --on-surface: #1a1a1a;
+  --on-surface-variant: #555555;
+  --outline: #707070;
+  --outline-variant: #d4d4d4;
+  --pastel-butter: #e8f5f5;
+  --on-pastel-butter: #16383a;
+  --pastel-aqua: #bee2e7;
+  --on-pastel-aqua: #123236;
+
+  background: var(--background);
+  color: var(--on-surface);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+@theme inline {
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+  --color-secondary: var(--secondary);
+  --color-on-secondary: var(--on-secondary);
+  --color-secondary-container: var(--secondary-container);
+  --color-on-secondary-container: var(--on-secondary-container);
+  --color-tertiary: var(--tertiary);
+  --color-on-tertiary: var(--on-tertiary);
+  --color-tertiary-container: var(--tertiary-container);
+  --color-on-tertiary-container: var(--on-tertiary-container);
+  --color-success: var(--success);
+  --color-on-success: var(--on-success);
+  --color-warning: var(--warning);
+  --color-on-warning: var(--on-warning);
+  --color-error: var(--error);
+  --color-on-error: var(--on-error);
+  --color-error-container: var(--error-container);
+  --color-on-error-container: var(--on-error-container);
+  --color-background: var(--background);
+  --color-on-background: var(--on-background);
+  --color-surface: var(--surface);
+  --color-surface-container-lowest: var(--surface-container-lowest);
+  --color-surface-container-low: var(--surface-container-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-surface-container-highest: var(--surface-container-highest);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-pastel-butter: var(--pastel-butter);
+  --color-on-pastel-butter: var(--on-pastel-butter);
+  --color-pastel-aqua: var(--pastel-aqua);
+  --color-on-pastel-aqua: var(--on-pastel-aqua);
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --font-body: "Instrument Sans", sans-serif;
+  --font-mono: "Spline Sans Mono", monospace;
+  --radius-gadget: 28px;
+  --radius-tile: 18px;
+  --radius-pill: 9999px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: 3px;
+}

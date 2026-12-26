@@ -1,0 +1,47 @@
+{
+  "fixture_id": "ocean_discovery",
+  "source": "fixture",
+  "request": {
+    "topic": "I want to learn something about the ocean, but I don't know where to start.",
+    "time_budget_minutes": 30,
+    "knowledge_level": "beginner"
+  },
+  "response": {
+    "source": "fixture",
+    "needs_clarification": true,
+    "message": "The ocean is a huge topic. Let's find one meaningful thing you can understand in 30 minutes.",
+    "options": [
+      {
+        "option_id": "ocean_zones",
+        "title": "Ocean Depth Zones",
+        "description": "Understand how light and pressure change with depth.",
+        "suggested_minutes": 20,
+        "learning_outcome": "Explain the main ocean depth zones."
+      },
+      {
+        "option_id": "ocean_currents",
+        "title": "Ocean Currents",
+        "description": "Discover how water moves around the planet.",
+        "suggested_minutes": 30,
+        "learning_outcome": "Explain how ocean currents influence climate."
+      },
+      {
+        "option_id": "deep_sea_life",
+        "title": "Deep-sea Life",
+        "description": "Explore how organisms survive in extreme environments.",
+        "suggested_minutes": 30,
+        "learning_outcome": "Explain three adaptations of deep-sea organisms."
+      }
+    ],
+    "blind_spots": [
+      {
+        "topic": "Sunlight and Photosynthesis",
+        "reason": "Light availability affects ocean ecosystems."
+      },
+      {
+        "topic": "Water Pressure",
+        "reason": "Pressure increases with depth and shapes marine adaptations."
+      }
+    ]
+  }
+}
