@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Literal
 from uuid import uuid4
 
@@ -29,6 +30,42 @@ from app.schemas.public import (
 from app.store import store
 
 router = APIRouter(tags=["discovery"])
+logger = logging.getLogger(__name__)
+
+_SAFE_SCHEMA_FIELDS = {
+    "agreed_goal",
+    "assessment_reserve_minutes",
+    "nodes",
+    "node_id",
+    "title",
+    "description",
+    "estimated_minutes",
+    "prerequisite_ids",
+    "importance",
+    "mastery_estimate",
+    "required",
+    "required_node_ids",
+    "success_criteria",
+    "criterion_id",
+    "check_type",
+    "expected",
+    "key_idea",
+    "challenge",
+    "type",
+    "instructions",
+    "mcq",
+    "question",
+    "options",
+    "option_id",
+    "text",
+    "correct_option_id",
+}
+
+
+class _ContractDomainError(ValueError):
+    def __init__(self, reason_code: str) -> None:
+        self.reason_code = reason_code
+        super().__init__(reason_code)
 
 
 class _GeneratedNode(BaseModel):
@@ -43,7 +80,7 @@ class _GeneratedNode(BaseModel):
 
 
 class _GeneratedChallenge(BaseModel):
-    type: Literal["mcq", "teach_back"]
+    type: str
     title: str = Field(min_length=1)
     instructions: str = Field(min_length=1)
     success_criteria: list[SuccessCriterion] = Field(min_length=1)
@@ -61,8 +98,18 @@ class _ContractGeneration(BaseModel):
     assessment_reserve_minutes: int = Field(ge=1)
     nodes: list[_GeneratedNode]
     required_node_ids: list[str] = Field(min_length=1)
-    success_criteria: list[SuccessCriterion] = Field(min_length=1)
     challenge: _GeneratedChallenge
+
+
+def _safe_schema_diagnostics(error: ValidationError) -> list[dict[str, object]]:
+    diagnostics: list[dict[str, object]] = []
+    for item in error.errors(include_input=False):
+        location = [
+            part if isinstance(part, int) else part if part in _SAFE_SCHEMA_FIELDS else "<field>"
+            for part in item.get("loc", ())
+        ]
+        diagnostics.append({"loc": location, "type": item.get("type", "unknown")})
+    return diagnostics
 
 
 def _safe_generation_error() -> JSONResponse:
@@ -78,29 +125,72 @@ def _safe_generation_error() -> JSONResponse:
 
 
 def _is_valid_generated_challenge(challenge: _GeneratedChallenge) -> bool:
-    if challenge.type == "mcq":
-        return challenge.mcq is not None
-    return challenge.mcq is None
+    return challenge.type == "mcq" and challenge.mcq is not None
 
 
 def _criteria_match(
     contract_criteria: list[SuccessCriterion],
     challenge_criteria: list[SuccessCriterion],
 ) -> bool:
-    return contract_criteria == challenge_criteria
+    contract_ids = [criterion.criterion_id for criterion in contract_criteria]
+    challenge_ids = [criterion.criterion_id for criterion in challenge_criteria]
+    if len(contract_ids) != len(set(contract_ids)):
+        return False
+    if len(challenge_ids) != len(set(challenge_ids)):
+        return False
+
+    contract_by_id = {criterion.criterion_id: criterion for criterion in contract_criteria}
+    challenge_by_id = {criterion.criterion_id: criterion for criterion in challenge_criteria}
+    if contract_by_id.keys() != challenge_by_id.keys():
+        return False
+
+    return all(
+        (
+            contract_by_id[criterion_id].description,
+            contract_by_id[criterion_id].required,
+            contract_by_id[criterion_id].check_type,
+            contract_by_id[criterion_id].expected,
+        )
+        == (
+            challenge_by_id[criterion_id].description,
+            challenge_by_id[criterion_id].required,
+            challenge_by_id[criterion_id].check_type,
+            challenge_by_id[criterion_id].expected,
+        )
+        for criterion_id in contract_by_id
+    )
 
 
 def _build_contract_response(
     request: ContractRequest, generated: _ContractGeneration
 ) -> ContractResponse:
     if not generated.agreed_goal.strip():
-        raise ValueError("Generated goal is empty")
+        raise _ContractDomainError("graph")
     if not generated.assessment_reserve_minutes < request.time_budget_minutes:
-        raise ValueError("Assessment reserve exceeds the time budget")
-    if not _criteria_match(generated.success_criteria, generated.challenge.success_criteria):
-        raise ValueError("Contract and challenge criteria do not match")
+        raise _ContractDomainError("budget")
+    if generated.challenge.type not in {"mcq", "teach_back"}:
+        raise _ContractDomainError("unsupported_challenge_type")
     if not _is_valid_generated_challenge(generated.challenge):
-        raise ValueError("Generated challenge content does not match its type")
+        raise _ContractDomainError("unsupported_challenge_type")
+
+    canonical_criteria = generated.challenge.success_criteria
+
+    criterion_ids = [
+        criterion.criterion_id
+        for criterion in canonical_criteria
+    ]
+
+    if len(criterion_ids) != len(set(criterion_ids)):
+        raise _ContractDomainError("duplicate_criterion_id")
+
+    if not any(criterion.required for criterion in canonical_criteria):
+        raise _ContractDomainError("missing_required_criterion")
+
+    if any(
+        criterion.check_type != "mcq_correct"
+        for criterion in canonical_criteria
+    ):
+        raise _ContractDomainError("unsupported_mcq_criterion")
 
     provider_node_ids = [node.node_id for node in generated.nodes]
     if len(provider_node_ids) != len(set(provider_node_ids)):
@@ -113,16 +203,19 @@ def _build_contract_response(
 
     criterion_id_map = {
         criterion.criterion_id: str(uuid4())
-        for criterion in generated.success_criteria
+        for criterion in canonical_criteria
     }
-    if len(criterion_id_map) != len(generated.success_criteria):
-        raise ValueError("Generated criterion IDs must be unique")
 
     contract_id = str(uuid4())
     challenge_id = str(uuid4())
     criteria = [
-        criterion.model_copy(update={"criterion_id": criterion_id_map[criterion.criterion_id]})
-        for criterion in generated.success_criteria
+        criterion.model_copy(
+            deep=True,
+            update={
+                "criterion_id": criterion_id_map[criterion.criterion_id]
+            },
+        )
+        for criterion in canonical_criteria
     ]
     contract = LearningContract(
         contract_id=contract_id,
@@ -190,7 +283,15 @@ def _build_contract_response(
         challenge=challenge,
         source="ai",
     )
-    validate_initial_graph(response.contract, response.graph)
+    try:
+        validate_initial_graph(response.contract, response.graph)
+    except ValueError as error:
+        budget_errors = {
+            "Assessment reserve must be less than the time budget",
+            "Required nodes and their prerequisites exceed the learning time budget",
+        }
+        reason_code = "budget" if str(error) in budget_errors else "graph"
+        raise _ContractDomainError(reason_code) from None
     _validate_contract_consistency(response)
     return response
 
@@ -200,13 +301,13 @@ def _validate_contract_consistency(response: ContractResponse) -> None:
     graph = response.graph
     challenge = response.challenge
     if contract.contract_id != graph.contract_id:
-        raise ValueError("Contract and graph IDs do not match")
+        raise _ContractDomainError("graph")
     if contract.goal_version != graph.goal_version:
-        raise ValueError("Contract and graph goal versions do not match")
+        raise _ContractDomainError("graph")
     if contract.challenge_id != challenge.challenge_id:
-        raise ValueError("Contract and challenge IDs do not match")
-    if contract.success_criteria != challenge.success_criteria:
-        raise ValueError("Contract and challenge criteria do not match")
+        raise _ContractDomainError("graph")
+    if not _criteria_match(contract.success_criteria, challenge.success_criteria):
+        raise _ContractDomainError("criteria_mismatch")
 
 
 @router.post("/discover", response_model=DiscoverResponse)
@@ -262,12 +363,26 @@ async def create_contract(request: ContractRequest) -> PublicContractResponse | 
     try:
         generated = await generate_structured(
             system_prompt=(
-                "Design a realistic learning goal, an initial 4-8 node acyclic learning graph, "
-                "and an assessment challenge. Only generate mcq or teach_back challenges. "
-                "Use stable provider-local node and criterion identifiers for references. "
-                "Mark a realistic required-node set and provide matching contract and challenge "
-                "criteria. Required nodes and all their prerequisites must fit in the learning "
-                "time after the assessment reserve. Do not create Git simulation state."
+                "Design a realistic learning goal, an initial 4-8 node "
+                "acyclic learning graph, and an MCQ assessment challenge. "
+                "Only generate mcq challenges; do not generate teach_back challenges. "
+                "Include valid MCQ content with one correct option. "
+                "Generate success_criteria only inside the challenge object. "
+                "Do not generate a separate contract-level criteria list. "
+                "Every criterion must use check_type mcq_correct. "
+                "Use an empty expected object for MCQ criteria because the "
+                "correct answer is defined by mcq.correct_option_id. "
+                "Include at least one required criterion. "
+                "Write success criteria as observable learning outcomes. "
+                "Never reveal the correct MCQ answer, correct option text, "
+                "or answer-specific hints in success criteria descriptions, "
+                "the challenge title, or instructions. "
+                "Ensure the question and criteria assess the agreed learning goal. "
+                "Use unique provider-local node and criterion identifiers. "
+                "Mark a realistic required-node set. "
+                "Required nodes and all their prerequisites must fit in the "
+                "learning time after the assessment reserve. "
+                "Do not create Git simulation state."
             ),
             user_prompt=request.model_dump_json(),
             response_model=_ContractGeneration,
@@ -275,5 +390,23 @@ async def create_contract(request: ContractRequest) -> PublicContractResponse | 
         internal = _build_contract_response(request, generated)
         store.save_contract(internal)
         return to_public_contract_response(internal)
-    except (LLMError, ValidationError, ValueError, KeyError, TypeError):
+    except LLMError as error:
+        logger.warning("Contract generation failed: LLM error code=%s", error.code)
+        return _safe_generation_error()
+    except ValidationError as error:
+        logger.warning(
+            "Contract generation schema validation failed: diagnostics=%s",
+            _safe_schema_diagnostics(error),
+        )
+        return _safe_generation_error()
+    except _ContractDomainError as error:
+        logger.warning(
+            "Contract generation domain validation failed: reason_code=%s",
+            error.reason_code,
+        )
+        return _safe_generation_error()
+    except (ValueError, KeyError, TypeError):
+        logger.warning(
+            "Contract generation domain validation failed: reason_code=graph"
+        )
         return _safe_generation_error()
