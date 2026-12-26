@@ -98,7 +98,6 @@ class _ContractGeneration(BaseModel):
     assessment_reserve_minutes: int = Field(ge=1)
     nodes: list[_GeneratedNode]
     required_node_ids: list[str] = Field(min_length=1)
-    success_criteria: list[SuccessCriterion] = Field(min_length=1)
     challenge: _GeneratedChallenge
 
 
@@ -169,12 +168,29 @@ def _build_contract_response(
         raise _ContractDomainError("graph")
     if not generated.assessment_reserve_minutes < request.time_budget_minutes:
         raise _ContractDomainError("budget")
-    if not _criteria_match(generated.success_criteria, generated.challenge.success_criteria):
-        raise _ContractDomainError("criteria_mismatch")
     if generated.challenge.type not in {"mcq", "teach_back"}:
         raise _ContractDomainError("unsupported_challenge_type")
     if not _is_valid_generated_challenge(generated.challenge):
         raise _ContractDomainError("unsupported_challenge_type")
+
+    canonical_criteria = generated.challenge.success_criteria
+
+    criterion_ids = [
+        criterion.criterion_id
+        for criterion in canonical_criteria
+    ]
+
+    if len(criterion_ids) != len(set(criterion_ids)):
+        raise _ContractDomainError("duplicate_criterion_id")
+
+    if not any(criterion.required for criterion in canonical_criteria):
+        raise _ContractDomainError("missing_required_criterion")
+
+    if any(
+        criterion.check_type != "mcq_correct"
+        for criterion in canonical_criteria
+    ):
+        raise _ContractDomainError("unsupported_mcq_criterion")
 
     provider_node_ids = [node.node_id for node in generated.nodes]
     if len(provider_node_ids) != len(set(provider_node_ids)):
@@ -187,16 +203,19 @@ def _build_contract_response(
 
     criterion_id_map = {
         criterion.criterion_id: str(uuid4())
-        for criterion in generated.success_criteria
+        for criterion in canonical_criteria
     }
-    if len(criterion_id_map) != len(generated.success_criteria):
-        raise ValueError("Generated criterion IDs must be unique")
 
     contract_id = str(uuid4())
     challenge_id = str(uuid4())
     criteria = [
-        criterion.model_copy(update={"criterion_id": criterion_id_map[criterion.criterion_id]})
-        for criterion in generated.success_criteria
+        criterion.model_copy(
+            deep=True,
+            update={
+                "criterion_id": criterion_id_map[criterion.criterion_id]
+            },
+        )
+        for criterion in canonical_criteria
     ]
     contract = LearningContract(
         contract_id=contract_id,
@@ -344,13 +363,26 @@ async def create_contract(request: ContractRequest) -> PublicContractResponse | 
     try:
         generated = await generate_structured(
             system_prompt=(
-                "Design a realistic learning goal, an initial 4-8 node acyclic learning graph, "
-                "and an MCQ assessment challenge. Only generate mcq challenges; do not generate "
-                "teach_back challenges. Include valid MCQ content with one correct option. "
-                "Use stable provider-local node and criterion identifiers for references. "
-                "Mark a realistic required-node set and provide matching contract and challenge "
-                "criteria. Required nodes and all their prerequisites must fit in the learning "
-                "time after the assessment reserve. Do not create Git simulation state."
+                "Design a realistic learning goal, an initial 4-8 node "
+                "acyclic learning graph, and an MCQ assessment challenge. "
+                "Only generate mcq challenges; do not generate teach_back challenges. "
+                "Include valid MCQ content with one correct option. "
+                "Generate success_criteria only inside the challenge object. "
+                "Do not generate a separate contract-level criteria list. "
+                "Every criterion must use check_type mcq_correct. "
+                "Use an empty expected object for MCQ criteria because the "
+                "correct answer is defined by mcq.correct_option_id. "
+                "Include at least one required criterion. "
+                "Write success criteria as observable learning outcomes. "
+                "Never reveal the correct MCQ answer, correct option text, "
+                "or answer-specific hints in success criteria descriptions, "
+                "the challenge title, or instructions. "
+                "Ensure the question and criteria assess the agreed learning goal. "
+                "Use unique provider-local node and criterion identifiers. "
+                "Mark a realistic required-node set. "
+                "Required nodes and all their prerequisites must fit in the "
+                "learning time after the assessment reserve. "
+                "Do not create Git simulation state."
             ),
             user_prompt=request.model_dump_json(),
             response_model=_ContractGeneration,

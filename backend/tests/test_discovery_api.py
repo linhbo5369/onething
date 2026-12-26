@@ -23,10 +23,10 @@ client = TestClient(app)
 def _criterion(criterion_id: str = "criterion-local") -> dict[str, Any]:
     return {
         "criterion_id": criterion_id,
-        "description": "Explain the concept accurately.",
+        "description": "Choose the correct explanation.",
         "required": True,
-        "check_type": "semantic",
-        "expected": {"key_idea": "core concept"},
+        "check_type": "mcq_correct",
+        "expected": {},
     }
 
 
@@ -69,7 +69,6 @@ def _contract_generation(**overrides: Any) -> dict[str, Any]:
         "assessment_reserve_minutes": 5,
         "nodes": nodes,
         "required_node_ids": ["a", "b"],
-        "success_criteria": criteria,
         "challenge": challenge,
     }
     result.update(overrides)
@@ -230,93 +229,122 @@ def test_contract_persists_internal_and_returns_private_fields_excluded(monkeypa
     assert stored.challenge.initial_state == {}
 
 
-def test_contract_accepts_reordered_matching_criteria_and_preserves_contract_order(
+def test_contract_uses_single_canonical_criteria_source(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    contract_criteria = [
+    criteria = [
         {**_criterion("first"), "description": "First criterion."},
         {**_criterion("second"), "description": "Second criterion."},
     ]
+
     generation = _contract_generation(
-        success_criteria=contract_criteria,
         challenge={
             **_contract_generation()["challenge"],
-            "success_criteria": list(reversed(contract_criteria)),
+            "success_criteria": criteria,
         },
     )
+
+    assert "success_criteria" not in generation
+
     mock_generation(monkeypatch, generation)
 
     response = client.post(
         "/api/contract",
-        json={"topic": "X", "learning_outcome": "Y", "time_budget_minutes": 30},
+        json={
+            "topic": "X",
+            "learning_outcome": "Y",
+            "time_budget_minutes": 30,
+        },
     )
 
     assert response.status_code == 200
-    contract_id = response.json()["contract"]["contract_id"]
-    stored = store.get_contract(contract_id)
+
+    body = response.json()
+    stored = store.get_contract(body["contract"]["contract_id"])
+
     assert stored is not None
-    assert [criterion.description for criterion in stored.contract.success_criteria] == [
+    assert stored.contract.success_criteria == stored.challenge.success_criteria
+
+    assert [
+        criterion.description
+        for criterion in stored.contract.success_criteria
+    ] == [
         "First criterion.",
         "Second criterion.",
     ]
 
+    assert (
+        body["contract"]["success_criteria"]
+        == body["challenge"]["success_criteria"]
+    )
+
+    for criterion in stored.contract.success_criteria:
+        assert criterion.check_type == "mcq_correct"
+        assert criterion.criterion_id not in {"first", "second"}
+
+    for criterion in body["challenge"]["success_criteria"]:
+        assert "check_type" not in criterion
+        assert "expected" not in criterion
 
 @pytest.mark.parametrize(
-    ("contract_criteria", "challenge_criteria"),
+    ("criteria", "reason_code"),
     [
-        ([_criterion("first"), _criterion("second")], [_criterion("first")]),
-        ([_criterion("first")], [_criterion("first"), _criterion("extra")]),
-        ([_criterion("first"), _criterion("first")], [_criterion("first")]),
-        ([_criterion("first")], [_criterion("first"), _criterion("first")]),
-        *[
-            (
-                [_criterion("first")],
-                [{**_criterion("first"), field: conflicting_value}],
-            )
-            for field, conflicting_value in (
-                ("description", "A conflicting description."),
-                ("required", False),
-                ("check_type", "rubric"),
-                ("expected", {"key_idea": "different concept"}),
-            )
-        ],
+        (
+            [_criterion("first"), _criterion("first")],
+            "duplicate_criterion_id",
+        ),
+        (
+            [{**_criterion(), "required": False}],
+            "missing_required_criterion",
+        ),
+        (
+            [{**_criterion(), "check_type": "semantic"}],
+            "unsupported_mcq_criterion",
+        ),
+        (
+            [{**_criterion(), "check_type": "rubric"}],
+            "unsupported_mcq_criterion",
+        ),
     ],
-    ids=["missing-id", "extra-id", "duplicate-contract-id", "duplicate-challenge-id", "conflicting-description", "conflicting-required", "conflicting-check-type", "conflicting-expected"],
+    ids=[
+        "duplicate-id",
+        "no-required-criterion",
+        "semantic-criterion",
+        "rubric-criterion",
+    ],
 )
-def test_contract_rejects_nonmatching_criteria_without_saving(
+def test_contract_rejects_invalid_canonical_criteria(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
-    contract_criteria: list[dict[str, Any]],
-    challenge_criteria: list[dict[str, Any]],
+    criteria: list[dict[str, Any]],
+    reason_code: str,
 ) -> None:
     generation = _contract_generation(
-        success_criteria=contract_criteria,
         challenge={
             **_contract_generation()["challenge"],
-            "success_criteria": challenge_criteria,
+            "success_criteria": criteria,
         },
     )
+
     mock_generation(monkeypatch, generation)
 
     response = client.post(
         "/api/contract",
-        json={"topic": "X", "learning_outcome": "Y", "time_budget_minutes": 30},
+        json={
+            "topic": "X",
+            "learning_outcome": "Y",
+            "time_budget_minutes": 30,
+        },
     )
 
     assert response.status_code == 503
-    assert "reason_code=criteria_mismatch" in caplog.text
+    assert response.json()["error"]["code"] == "AI_GENERATION_FAILED"
+    assert f"reason_code={reason_code}" in caplog.text
     assert store.contracts == {}
-
 
 @pytest.mark.parametrize(
     ("generation", "request_payload", "error_code", "reason_code"),
     [
-        (
-            _contract_generation(challenge={**_contract_generation()["challenge"], "success_criteria": [_criterion("different")]}),
-            {"topic": "X", "learning_outcome": "Y", "time_budget_minutes": 30},
-            "AI_GENERATION_FAILED",
-            "criteria_mismatch",
-        ),
         (
             _contract_generation(
                 nodes=[
@@ -441,3 +469,102 @@ def test_request_validation_is_not_reported_as_ai_failure(monkeypatch: pytest.Mo
     assert response.status_code == 422
     assert "AI_GENERATION_FAILED" not in response.text
     assert calls == []
+
+def test_final_consistency_rejects_divergent_criteria(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_generation(monkeypatch, _contract_generation())
+
+    response = client.post(
+        "/api/contract",
+        json={
+            "topic": "Python",
+            "learning_outcome": "Understand dictionaries",
+            "time_budget_minutes": 30,
+        },
+    )
+
+    assert response.status_code == 200
+
+    stored = store.get_contract(
+        response.json()["contract"]["contract_id"]
+    )
+
+    assert stored is not None
+
+    stored.challenge.success_criteria[0].description = (
+        "Conflicting criterion"
+    )
+
+    with pytest.raises(
+        discovery_router._ContractDomainError,
+        match="criteria_mismatch",
+    ):
+        discovery_router._validate_contract_consistency(stored)
+
+def test_generated_mcq_contract_supports_assessment_and_proof(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_generation(monkeypatch, _contract_generation())
+
+    contract_response = client.post(
+        "/api/contract",
+        json={
+            "topic": "Python",
+            "learning_outcome": "Understand dictionaries",
+            "time_budget_minutes": 30,
+        },
+    )
+
+    assert contract_response.status_code == 200
+    contract = contract_response.json()
+
+    session_response = client.post(
+        "/api/session",
+        json={
+            "contract_id": contract["contract"]["contract_id"],
+            "goal_version": contract["contract"]["goal_version"],
+        },
+    )
+
+    assert session_response.status_code == 201
+    session = session_response.json()
+    session_id = session["session_id"]
+
+    options = contract["challenge"]["mcq"]["options"]
+
+    payload = {
+        "session_id": session_id,
+        "challenge_id": session["challenge"]["challenge_id"],
+        "goal_version": session["contract"]["goal_version"],
+        "selected_option_id": options[0]["option_id"],
+    }
+
+    failed = client.post("/api/assessment", json=payload)
+
+    assert failed.status_code == 200
+    assert failed.json()["status"] == "not_yet"
+    assert failed.json()["evidence"][0]["passed"] is False
+
+    active_session = client.get(f"/api/session/{session_id}")
+
+    assert active_session.json()["status"] == "active"
+
+    payload["selected_option_id"] = options[1]["option_id"]
+
+    passed = client.post("/api/assessment", json=payload)
+
+    assert passed.status_code == 200
+    assert passed.json()["status"] == "passed"
+    assert passed.json()["evidence"][0]["passed"] is True
+
+    completed_session = client.get(f"/api/session/{session_id}")
+
+    assert completed_session.json()["status"] == "completed"
+
+    record_id = passed.json()["record_id"]
+
+    record = client.get(f"/api/record/{record_id}")
+
+    assert record.status_code == 200
+    assert record.json() == passed.json()
