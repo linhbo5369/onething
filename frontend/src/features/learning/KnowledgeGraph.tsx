@@ -5,6 +5,7 @@ import {
   NODE_WIDTH,
   NODE_HEIGHT,
 } from './graphLayout'
+import { LockKeyhole } from 'lucide-react'
 
 interface KnowledgeGraphProps {
   nodes: readonly KnowledgeNode[]
@@ -133,7 +134,7 @@ export function KnowledgeGraph({ nodes, selectedNodeId, onSelectNode }: Knowledg
                     ? 'bg-pastel-aqua text-on-pastel-aqua'
                     : eligible
                       ? 'bg-surface-container text-on-surface'
-                      : 'bg-surface-container-low text-on-surface-variant opacity-60'
+                      : 'bg-surface-container-low text-on-surface-variant'
             } ${
               selectable
                 ? 'cursor-pointer hover:brightness-95'
@@ -141,9 +142,15 @@ export function KnowledgeGraph({ nodes, selectedNodeId, onSelectNode }: Knowledg
             } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`
             const content = (
               <span
-                className="line-clamp-2"
-                title={node.title}
+                className="line-clamp-3 min-w-0 break-words"
+                title={`${node.title} — ${eligible ? STATUS_LABELS[node.status] : 'Locked'}`}
               >
+                {node.status === 'pending' && !eligible && (
+                  <LockKeyhole
+                    className="mr-1 inline-block size-3 align-[-2px]"
+                    aria-hidden="true"
+                  />
+                )}
                 {node.title}
               </span>
             )

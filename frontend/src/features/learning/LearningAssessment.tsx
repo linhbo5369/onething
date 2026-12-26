@@ -18,6 +18,14 @@ export function LearningAssessment({
 }: LearningAssessmentProps) {
   const { challenge, contract } = session
 
+  const hasPracticeCard =
+  session.status === 'active' &&
+  !expired &&
+  (
+    challenge.type === 'git' ||
+    (challenge.type === 'mcq' && Boolean(challenge.mcq))
+  )
+
   const challengeProps = {
     sessionId: session.session_id,
     challengeId: challenge.challenge_id,
@@ -27,7 +35,11 @@ export function LearningAssessment({
 
   return (
     <section
-      className="min-w-0 rounded-gadget bg-surface-container-low p-6 sm:p-8 lg:col-span-7"
+      className={`min-w-0 lg:col-span-7 ${
+        hasPracticeCard
+          ? ''
+          : 'rounded-gadget bg-surface-container-low p-5 sm:p-6'
+      }`}
       aria-labelledby="practice-title"
     >
       {session.status === 'completed' ? (

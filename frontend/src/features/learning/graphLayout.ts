@@ -21,8 +21,8 @@ export interface KnowledgeGraphLayout {
   height: number
 }
 
-export const NODE_WIDTH = 104
-export const NODE_HEIGHT = 36
+export const NODE_WIDTH = 112
+export const NODE_HEIGHT = 48
 export const COLUMN_GAP = 18
 export const ROW_GAP = 8
 
