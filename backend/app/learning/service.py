@@ -2,12 +2,18 @@ from datetime import datetime, timedelta, timezone
 from math import ceil
 from uuid import uuid4
 
+from app.learning.gps import (
+    apply_planning_decision,
+    plan_learning_nodes,
+)
 from app.schemas.discovery import KnowledgeGraph
 from app.schemas.learning import (
     CompleteNodeRequest,
     CreateSessionRequest,
     ExtendRequest,
     LearningSession,
+    ReplanRequest,
+    ReplanResponse,
 )
 from app.store import InMemoryStore, store
 
@@ -165,6 +171,145 @@ class SessionService:
         self.store.save_session(session)
 
         return session
+
+    def replan_session(
+        self,
+        session_id: str,
+        request: ReplanRequest,
+    ) -> ReplanResponse:
+        session = self.get_session(session_id)
+
+        if session.status != "active":
+            raise SessionError(
+                code="SESSION_NOT_ACTIVE",
+                message="The learning session is not active.",
+                status_code=409,
+            )
+
+        if session.contract.goal_version != request.goal_version:
+            raise SessionError(
+                code="STALE_GOAL_VERSION",
+                message="The learning goal has changed.",
+                status_code=409,
+            )
+
+        if session.graph.graph_version != request.graph_version:
+            raise SessionError(
+                code="STALE_GRAPH_VERSION",
+                message="The learning graph has changed.",
+                status_code=409,
+            )
+
+        nodes_by_id = {
+            node.node_id: node
+            for node in session.graph.nodes
+        }
+        if request.node_id is not None and request.node_id not in nodes_by_id:
+            raise SessionError(
+                code="NODE_NOT_FOUND",
+                message="Learning node not found.",
+                status_code=404,
+            )
+
+        if (
+            request.mastery_estimate is not None
+            and request.node_id is None
+        ):
+            raise SessionError(
+                code="NODE_ID_REQUIRED",
+                message="A learning node is required for a mastery update.",
+                status_code=422,
+            )
+
+        working_graph = session.graph.model_copy(deep=True)
+        mastery_changed = False
+        if request.mastery_estimate is not None:
+            working_node = next(
+                node
+                for node in working_graph.nodes
+                if node.node_id == request.node_id
+            )
+            mastery_changed = (
+                working_node.mastery_estimate
+                != request.mastery_estimate
+            )
+            working_node.mastery_estimate = request.mastery_estimate
+
+        remaining_minutes = session.remaining_seconds / 60
+        if request.remaining_minutes is not None:
+            remaining_minutes = min(
+                remaining_minutes,
+                request.remaining_minutes,
+            )
+
+        decision = plan_learning_nodes(
+            graph=working_graph,
+            required_node_ids=set(
+                session.contract.required_node_ids
+            ),
+            remaining_minutes=remaining_minutes,
+            assessment_reserve_minutes=(
+                session.contract.assessment_reserve_minutes
+            ),
+        )
+
+        if not decision.feasible:
+            return ReplanResponse(
+                session=session,
+                outcome="needs_negotiation",
+                reason=(
+                    "The remaining time is insufficient for the required "
+                    "learning and assessment."
+                ),
+                skipped_node_ids=[
+                    node.node_id
+                    for node in session.graph.nodes
+                    if node.node_id in decision.skipped_node_ids
+                ],
+                suggested_extra_minutes=(
+                    decision.suggested_extra_minutes
+                ),
+            )
+
+        original_statuses = [
+            node.status for node in working_graph.nodes
+        ]
+        original_current_node_id = session.current_node_id
+        updated_graph, updated_current_node_id = apply_planning_decision(
+            working_graph,
+            decision,
+            session.current_node_id,
+        )
+        statuses_changed = [
+            node.status for node in updated_graph.nodes
+        ] != original_statuses
+        current_node_changed = (
+            updated_current_node_id != original_current_node_id
+        )
+        changed = (
+            mastery_changed or statuses_changed or current_node_changed
+        )
+
+        updated_graph.graph_version = session.graph.graph_version + int(changed)
+        session.graph = updated_graph
+        session.current_node_id = updated_current_node_id
+
+        self.store.save_session(session)
+
+        return ReplanResponse(
+            session=session,
+            outcome="replanned" if changed else "unchanged",
+            reason=(
+                "The learning plan was updated."
+                if changed
+                else "The learning plan is unchanged."
+            ),
+            skipped_node_ids=[
+                node.node_id
+                for node in session.graph.nodes
+                if node.status == "skipped"
+            ],
+        )
 
     def complete_node(
         self,

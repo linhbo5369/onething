@@ -7,10 +7,13 @@ from app.schemas.learning import (
     CompleteNodeRequest,
     CreateSessionRequest,
     ExtendRequest,
+    ReplanRequest,
 )
 
 from app.schemas.public import (
     PublicLearningSession,
+    PublicReplanResponse,
+    to_public_replan_response,
     to_public_session,
 )
 
@@ -102,6 +105,26 @@ async def extend_session(
         )
 
         return to_public_session(session)
+
+    except SessionError as error:
+        return session_error_response(error)
+
+
+@router.post(
+    "/session/{session_id}/replan",
+    response_model=PublicReplanResponse,
+)
+async def replan_session(
+    session_id: str,
+    request: ReplanRequest,
+):
+    try:
+        response = session_service.replan_session(
+            session_id,
+            request,
+        )
+
+        return to_public_replan_response(response)
 
     except SessionError as error:
         return session_error_response(error)
