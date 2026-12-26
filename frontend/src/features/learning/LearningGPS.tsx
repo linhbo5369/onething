@@ -53,15 +53,15 @@ export function LearningGPS({ session, isMutating, onReplan, onExtend }: Learnin
   }
 
   return (
-    <section className="min-w-0 rounded-gadget bg-secondary-container p-6" aria-labelledby="learning-gps-title">
+    <section className="flex h-full min-w-0 flex-col rounded-gadget bg-secondary-container p-5 lg:p-6" aria-labelledby="learning-gps-title">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-secondary-container">Learning GPS</p>
-          <h2 id="learning-gps-title" className="mt-2 font-display text-xl font-bold text-on-secondary-container">Stay on your path</h2>
+          <h2 id="learning-gps-title" className="mt-2 font-display text-lg font-bold tracking-tight text-on-secondary-container">Stay on your path</h2>
         </div>
         <span className="shrink-0 rounded-full bg-white/60 px-3 py-1 font-mono text-xs text-on-secondary-container">Graph v{session.graph.graph_version}</span>
       </div>
-      <label className="mt-4 block text-xs font-medium text-on-secondary-container" htmlFor="gps-time-budget">Time budget for replanning (optional)</label>
+      <label className="mt-4 block text-xs font-medium text-on-secondary-container" htmlFor="gps-time-budget">Replanning budget (optional)</label>
       <div className="mt-1 flex items-center gap-2">
         <input
           id="gps-time-budget"
@@ -70,18 +70,18 @@ export function LearningGPS({ session, isMutating, onReplan, onExtend }: Learnin
           min="1"
           step="1"
           inputMode="numeric"
-          placeholder="Use actual remaining time"
+          placeholder="Use remaining time"
           value={remainingMinutes}
           onChange={event => setRemainingMinutes(event.target.value)}
           disabled={isMutating || !canReplan}
         />
         <span className="text-xs text-on-secondary-container">minutes</span>
       </div>
-      <p className="mt-2 text-xs text-on-secondary-container">This only guides the plan; your session deadline stays unchanged.</p>
+      <p className="mt-2 text-xs leading-relaxed text-on-secondary-container">Replans your path without changing the deadline.</p>
       {requestError && <p className="mt-2 text-xs text-error" role="alert">{requestError}</p>}
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-auto flex flex-wrap gap-2 pt-4">
         <button
-          className="cursor-pointer rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-colors duration-150 hover:bg-on-surface disabled:cursor-not-allowed disabled:opacity-50"
+          className="cursor-pointer rounded-full bg-pastel-aqua px-4 py-2.5 text-sm font-semibold text-on-pastel-aqua transition-colors duration-150 hover:bg-tertiary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:cursor-not-allowed disabled:opacity-50"
           type="button"
           disabled={isMutating || !canReplan}
           onClick={() => void requestReplan('manual')}
@@ -89,8 +89,7 @@ export function LearningGPS({ session, isMutating, onReplan, onExtend }: Learnin
           {isMutating ? 'Updating…' : 'Replan'}
         </button>
         <button
-          className="cursor-pointer rounded-full bg-white/70 px-4 py-2 text-sm font-semibold text-on-secondary-container transition-colors duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-          type="button"
+          className="cursor-pointer rounded-full bg-white/80 px-4 py-2.5 text-sm font-semibold text-on-secondary-container transition-colors duration-150 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:cursor-not-allowed disabled:opacity-50"
           disabled={isMutating || !canReplan || !activeNode}
           onClick={() => void requestReplan('difficulty')}
         >

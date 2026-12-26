@@ -44,25 +44,44 @@ export function SessionTimer({ session, isMutating, onExtend }: SessionTimerProp
     return () => window.clearInterval(interval)
   }, [completed, deadline])
 
-  return (
-    <section className="min-w-0 rounded-gadget bg-surface-container p-6" aria-labelledby="session-timer-title">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-variant">Session timer</p>
-      <h2 id="session-timer-title" className="sr-only">Session timer</h2>
-      <p className="mt-3 font-mono text-4xl font-medium leading-none tracking-tight text-on-surface" role="timer" aria-label={`${formatTime(remainingSeconds)} remaining`}>
+    return (
+    <section
+      className="flex h-full min-w-0 flex-col rounded-gadget bg-surface-container p-5 lg:p-6"
+      aria-labelledby="session-timer-title"
+    >
+      <h2
+        id="session-timer-title"
+        className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-variant"
+      >
+        Session timer
+      </h2>
+
+      <p
+        className="mt-4 font-mono text-5xl font-medium leading-none tracking-tight tabular-nums text-on-surface"
+        role="timer"
+        aria-label={`${formatTime(remainingSeconds)} remaining`}
+      >
         {formatTime(remainingSeconds)}
       </p>
-      <p className="mt-3 text-sm text-on-surface-variant">
+
+      <p className="mt-3 text-sm font-medium text-on-surface">
         {completed ? 'Session completed' : expired ? 'Time is up' : 'Remaining'}
-        <span className="mt-1 block">{session.contract.assessment_reserve_minutes} min reserved for assessment</span>
       </p>
-      <button
-        className="mt-5 w-full cursor-pointer rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition-colors duration-150 hover:bg-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-        type="button"
-        disabled={completed || isMutating}
-        onClick={() => void onExtend({ extra_minutes: 15 })}
-      >
-        {isMutating ? 'Updating…' : 'Extend +15m'}
-      </button>
+
+      <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">
+        {session.contract.assessment_reserve_minutes} min reserved for assessment
+      </p>
+
+      <div className="mt-auto pt-5">
+        <button
+          className="w-full cursor-pointer rounded-full bg-surface-container-lowest px-4 py-3 text-sm font-semibold text-on-surface transition-colors duration-150 hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+          type="button"
+          disabled={completed || isMutating}
+          onClick={() => void onExtend({ extra_minutes: 15 })}
+        >
+          {isMutating ? 'Updating…' : 'Extend +15m'}
+        </button>
+      </div>
     </section>
   )
 }

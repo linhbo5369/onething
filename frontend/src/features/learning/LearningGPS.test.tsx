@@ -25,7 +25,7 @@ describe('LearningGPS', () => {
     const replan = vi.fn().mockResolvedValue(response('replanned'))
     const session = makeSession()
     render(<LearningGPS session={session} isMutating={false} onReplan={replan} onExtend={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText(/Time budget/), { target: { value: '5' } })
+    fireEvent.change(screen.getByLabelText(/Replanning budget/), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: 'This feels difficult' }))
     await waitFor(() => expect(replan).toHaveBeenCalledWith({ trigger: 'difficulty', node_id: 'repo', remaining_minutes: 5 }))
     expect(session.deadline_at).toBe(new Date(120_000).toISOString())
@@ -53,7 +53,7 @@ describe('LearningGPS', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Replan' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Add suggested 12 min' }))
     await waitFor(() => expect(extend).toHaveBeenCalledWith({ extra_minutes: 12 }))
-    fireEvent.change(screen.getByLabelText(/Time budget/), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText(/Replanning budget/), { target: { value: '0' } })
     fireEvent.click(screen.getByRole('button', { name: 'Replan' }))
     expect(
       (await screen.findByRole('alert')).textContent

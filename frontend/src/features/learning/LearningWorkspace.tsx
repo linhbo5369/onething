@@ -105,25 +105,41 @@ export function LearningWorkspace() {
   const status = completed ? 'Completed' : expired ? 'Expired' : 'In progress'
 
   return (
-    <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-5 sm:px-6 sm:py-7">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary">One thing at a time · {status}</p>
-          <h1 className="mt-1 truncate font-display text-xl font-bold tracking-tight text-on-surface sm:text-2xl">{session.contract.agreed_goal}</h1>
-          <p className="mt-1 text-xs text-on-surface-variant">{progress.completed} of {progress.total} required learning nodes complete</p>
+    <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 py-6 sm:px-8 lg:px-12">
+      <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary">
+            One thing at a time · {status}
+          </p>
+
+          <h1 className="mt-2 break-words font-display text-2xl font-bold tracking-tight text-on-surface sm:text-3xl">
+            {session.contract.topic}
+          </h1>
+
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-on-surface-variant">
+            {session.contract.agreed_goal}
+          </p>
+
+          <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-secondary-container px-3 py-1.5 text-xs font-medium text-on-secondary-container">
+            <span className="size-2 rounded-full bg-secondary" />
+            {progress.completed} of {progress.total} required learning nodes complete
+          </div>
         </div>
-        <HomeLink />
+
+        <div className="shrink-0">
+          <HomeLink />
+        </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-3">
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[24fr_32fr_44fr]">
+        <div className="flex min-w-0 flex-col">
           <SessionTimer
             session={session}
             isMutating={sessionState.isMutating}
             onExtend={sessionState.extend}
           />
         </div>
-        <div className="min-w-0 lg:col-span-4">
+        <div className="flex min-w-0 flex-col">
           <LearningGPS
             session={session}
             isMutating={sessionState.isMutating}
@@ -131,7 +147,7 @@ export function LearningWorkspace() {
             onExtend={sessionState.extend}
           />
         </div>
-        <div className="min-w-0 lg:col-span-5">
+        <div className="flex min-w-0 flex-col">
           <KnowledgeGraph
             nodes={session.graph.nodes}
             selectedNodeId={selectedNode?.node_id ?? null}
@@ -140,7 +156,7 @@ export function LearningWorkspace() {
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:mt-6 lg:grid-cols-12 lg:gap-6">
+      <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {completed ? (
           <section className="min-w-0 rounded-gadget bg-surface-container-lowest p-6 sm:p-8 lg:col-span-5" aria-labelledby="current-lesson-title">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-success">Session complete</p>
