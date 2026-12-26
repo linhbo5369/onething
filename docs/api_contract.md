@@ -278,6 +278,40 @@ The lesson endpoint is a proposed addition for dynamic lesson generation.
 - Extending a session preserves completed nodes and evidence.
 - Completing learning nodes does not automatically award Proof of Learning.
 
+#### Learning GPS Replan Behavior
+
+- Replanning uses the server-authoritative remaining session time.
+- Client-provided remaining_minutes may reduce the planning budget but cannot extend the session deadline.
+- Required nodes, prerequisites and assessment reserve must be protected.
+- Completed nodes, evidence, practice state and the agreed learning goal must be preserved.
+- Extending the session and replanning are separate operations.
+- Graph version increments exactly once when a meaningful graph change occurs, including mastery updates.
+- Infeasible replanning must not persist tentative graph or mastery changes.
+
+Valid planning outcomes (HTTP 200):
+
+| Outcome | Meaning |
+|---|---|
+| replanned | The learning graph or mastery metadata changed. |
+| unchanged | No meaningful graph change was required. |
+| needs_negotiation | Insufficient time to satisfy required learning and assessment. |
+
+Replan error codes:
+
+| HTTP status | Error code |
+|---|---|
+| 404 | SESSION_NOT_FOUND |
+| 404 | NODE_NOT_FOUND |
+| 409 | SESSION_NOT_ACTIVE |
+| 409 | STALE_GOAL_VERSION |
+| 409 | STALE_GRAPH_VERSION |
+| 422 | NODE_ID_REQUIRED |
+| 422 | VALIDATION_ERROR |
+
+When mastery_estimate is provided, node_id is required.
+
+On STALE_GRAPH_VERSION, the frontend must refresh the authoritative session before retrying.
+
 ### 5.2. Assessment
 
 - Assessment uses server-owned session and challenge state.
