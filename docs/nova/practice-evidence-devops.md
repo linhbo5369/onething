@@ -246,3 +246,153 @@ The archive contains 47 screenshots documenting prompts, generated changes, sess
 - Target branch: `feat/linh-learning-gps`
 
 **Engineering outcome:** Learning GPS can replan an active learning session without losing previous practice progress or assessment evidence. Learners can continue practicing, complete the assessment, and retrieve earlier proof records.
+
+## N10 — Deployment Security: Rate Limiting
+
+**Date:** 2026-12-26
+**Branch:** `feat/oanh-deployment-security`
+**Commit:** `3c6d1fd`
+
+### Objective
+
+Protect LLM-backed endpoints from excessive requests during public deployment.
+
+### NOVA contribution
+
+- Implemented configurable sliding-window rate limiting.
+- Added thread-safe request accounting and bounded client tracking.
+- Protected Discovery, Diagnose, Contract, and Dynamic Lesson endpoints.
+- Generated automated tests for rate limiting and configuration validation.
+
+### Verification
+
+- Dedicated rate limiter tests: 10 passed.
+- Full backend regression at this milestone: 269 passed.
+- Runtime HTTP verification completed in N13.
+
+### Limitations
+
+- Rate limiting is process-local.
+- Client identification behind the production reverse proxy requires deployment verification.
+
+---
+
+## N11 — Deployment Security: Concurrency Protection
+
+**Date:** 2026-12-26
+**Branch:** `feat/oanh-deployment-security`
+**Commit:** `c02ffee`
+
+### Objective
+
+Limit simultaneous LLM operations and prevent excessive concurrent provider usage.
+
+### NOVA contribution
+
+- Implemented a thread-safe, process-wide concurrency guard.
+- Integrated slot acquisition and release into the shared LLM client.
+- Preserved slot ownership during retries and provider cleanup.
+- Generated concurrency and configuration tests.
+
+### Human verification and debugging
+
+- Identified an order-dependent startup test caused by Python module caching.
+- Corrected the test using isolated module loading based on the existing rate limiter test pattern.
+- Verified slot release after success, failure, and cancellation.
+
+### Limitations
+
+- Concurrency protection applies to a single server process.
+- Production behavior must be verified with the final deployment configuration.
+
+---
+
+## N12 — Deployment Security: Global LLM Budget
+
+**Date:** 2026-12-26
+**Branch:** `feat/oanh-deployment-security`
+**Commit:** `b31a4a7`
+
+### Objective
+
+Limit total provider attempts to reduce uncontrolled API usage during the demo.
+
+### NOVA contribution
+
+- Implemented a thread-safe global provider-attempt counter.
+- Added configurable budget validation.
+- Integrated budget consumption immediately before each provider call.
+- Included retry attempts in budget accounting.
+- Generated 10 dedicated budget tests.
+
+### Verification
+
+- Dedicated budget tests: 10 passed.
+- Combined LLM and security tests: 42 passed.
+- Full backend regression: 285 passed.
+
+### NOVA verification issue
+
+NOVA's verifier interpreted the instruction about manual testing as the literal command `pytest manually`.
+
+The verifier reported FAILED, although the correct module-form test command successfully passed all 10 budget tests.
+
+Independent local verification confirmed the implementation.
+
+### Limitations
+
+- The budget counts provider attempts, not monetary cost.
+- The counter resets when the server process restarts.
+- A dedicated runtime API key and provider-side spending controls remain recommended.
+
+---
+
+## N13 — Manual Security Regression and Runtime Verification
+
+**Date:** 2026-12-26
+**Commit tested:** `b31a4a7`
+
+### Verification results
+
+| Check | Result |
+|---|---|
+| Backend regression | 285 passed |
+| Frontend regression | 30 passed |
+| Frontend lint | PASS |
+| Frontend production build | PASS |
+| Python dependency check | PASS |
+| Git working tree | Clean |
+| Runtime startup | PASS |
+| Runtime rate limiting | PASS |
+| Health endpoint availability | PASS |
+
+### Runtime test configuration
+
+- Deployment security enabled.
+- Rate limit: 3 requests per 60 seconds.
+- Maximum concurrent LLM operations: 2.
+- Global provider-attempt budget: 5.
+
+### HTTP smoke test
+
+| Request | Expected | Actual |
+|---|---|---|
+| GET /health | 200 | 200 |
+| POST /api/discover #1 | 422 | 422 |
+| POST /api/discover #2 | 422 | 422 |
+| POST /api/discover #3 | 422 | 422 |
+| POST /api/discover #4 | 429 | 429 |
+| GET /health | 200 | 200 |
+
+The rate-limited response included `Retry-After: 60` and the safe error code `RATE_LIMIT_EXCEEDED`.
+
+Invalid request bodies were used to avoid real provider calls.
+
+### Remaining work
+
+- Demo access gate.
+- Final security integration verification.
+- Production reverse-proxy verification.
+- Final Docker build and deployment readiness review.
+
+Public deployment has not yet been performed.
