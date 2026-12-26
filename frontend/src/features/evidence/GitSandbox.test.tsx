@@ -272,7 +272,7 @@ it('does not call onAssessed when assessment fails and works without the callbac
 it('locks stale Git challenges and unlocks when any challenge version input changes', async () => {
     vi.mocked(submitGitAction).mockResolvedValue(response())
     vi.mocked(submitGitAssessment).mockRejectedValue(
-        new ApiRequestError('Stale challenge.', 'challenge_mismatch', 409),
+        new ApiRequestError('Stale challenge.', 'STALE_GOAL_VERSION', 409),
     )
     const view = render(<GitSandbox {...props} />)
 
@@ -294,6 +294,60 @@ it('locks stale Git challenges and unlocks when any challenge version input chan
     view.rerender(<GitSandbox {...props} sessionId="session-2" challengeId="git-next" goalVersion={2} />)
     expect((await screen.findByRole('button', { name: 'Submit assessment' })).closest('fieldset'))
         .toHaveProperty('disabled', false)
+})
+
+it('locks Git challenges for CHALLENGE_MISMATCH', async () => {
+    vi.mocked(submitGitAction).mockResolvedValue(response())
+    vi.mocked(submitGitAssessment).mockRejectedValue(
+        new ApiRequestError('Challenge changed.', 'CHALLENGE_MISMATCH', 409),
+    )
+
+    render(<GitSandbox {...props} />)
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Submit assessment',
+    }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+        'Reopen the current challenge',
+    )
+    expect(screen.getByRole('button', { name: 'Submit assessment' }).closest('fieldset'))
+        .toHaveProperty('disabled', true)
+})
+
+it('allows Git assessment retry after SESSION_NOT_ACTIVE', async () => {
+    vi.mocked(submitGitAction).mockResolvedValue(response())
+    vi.mocked(submitGitAssessment)
+        .mockRejectedValueOnce(new ApiRequestError(
+            'Session is not active.',
+            'SESSION_NOT_ACTIVE',
+            409,
+        ))
+        .mockResolvedValueOnce({
+            record_id: 'record-after-reactivation',
+            session_id: props.sessionId,
+            challenge_id: props.challengeId,
+            goal_version: props.goalVersion,
+            agreed_goal: 'Commit only README.md.',
+            status: 'passed',
+            created_at: '2026-12-26T00:00:00Z',
+            evidence: [],
+        })
+
+    render(<GitSandbox {...props} />)
+    fireEvent.click(await screen.findByRole('button', {
+        name: 'Submit assessment',
+    }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+        'Session is not active.',
+    )
+    expect(screen.getByRole('button', { name: 'Submit assessment' }).closest('fieldset'))
+        .toHaveProperty('disabled', false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit assessment' }))
+    expect(await screen.findByRole('heading', { name: 'Proof of learning' }))
+        .toBeTruthy()
+    expect(submitGitAssessment).toHaveBeenCalledTimes(2)
 })
 
 it('does not lock Git interactions for unrelated conflicts', async () => {

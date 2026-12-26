@@ -12,7 +12,9 @@ import {
 function isStaleChallengeError(error: unknown) {
     return error instanceof ApiRequestError &&
         error.status === 409 &&
-        (error.code === 'challenge_mismatch' ||
+        (error.code === 'STALE_GOAL_VERSION' ||
+            error.code === 'CHALLENGE_MISMATCH' ||
+            error.code === 'challenge_mismatch' ||
             error.code === 'assessment_mismatch')
 }
 

@@ -80,7 +80,7 @@ it('submits the selected option ID and displays the returned proof', async () =>
 
 it('locks a stale submission and clears the selection for the new goal', async () => {
     vi.mocked(submitMcq).mockRejectedValue(
-        new ApiRequestError('The goal changed.', 'assessment_mismatch', 409),
+        new ApiRequestError('The goal changed.', 'CHALLENGE_MISMATCH', 409),
     )
     const view = render(<McqChallenge {...props} />)
 
@@ -153,6 +153,47 @@ it('does not call onAssessed when the assessment API rejects', async () => {
 
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(onAssessed).not.toHaveBeenCalled()
+})
+
+it('locks a STALE_GOAL_VERSION response', async () => {
+    vi.mocked(submitMcq).mockRejectedValue(
+        new ApiRequestError('Goal version changed.', 'STALE_GOAL_VERSION', 409),
+    )
+    render(<McqChallenge {...props} />)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+        'Reopen the current challenge',
+    )
+    expect(screen.getByRole('radio', { name: 'Queue' }).closest('fieldset'))
+        .toHaveProperty('disabled', true)
+})
+
+it('allows MCQ submission retry after SESSION_NOT_ACTIVE', async () => {
+    vi.mocked(submitMcq)
+        .mockRejectedValueOnce(new ApiRequestError(
+            'Session is not active.',
+            'SESSION_NOT_ACTIVE',
+            409,
+        ))
+        .mockResolvedValueOnce(proof)
+    render(<McqChallenge {...props} />)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+        'Session is not active.',
+    )
+    expect(screen.getByRole('radio', { name: 'Queue' }).closest('fieldset'))
+        .toHaveProperty('disabled', false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    expect(await screen.findByRole('heading', { name: proof.agreed_goal }))
+        .toBeTruthy()
+    expect(submitMcq).toHaveBeenCalledTimes(2)
 })
 
 it('does not lock an unrelated 409 response', async () => {

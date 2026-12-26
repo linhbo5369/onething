@@ -45,7 +45,9 @@ function McqForm(props: McqChallengeProps) {
             if (
                 cause instanceof ApiRequestError &&
                 cause.status === 409 &&
-                (cause.code === 'challenge_mismatch' ||
+                (cause.code === 'STALE_GOAL_VERSION' ||
+                    cause.code === 'CHALLENGE_MISMATCH' ||
+                    cause.code === 'challenge_mismatch' ||
                     cause.code === 'assessment_mismatch')
             ) {
                 setStale(true)
