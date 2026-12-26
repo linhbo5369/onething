@@ -11,8 +11,11 @@ describe('application shell', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByRole('heading', { name: 'Discovery' })).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: 'What would you like to learn?' }),
+    ).toBeTruthy()
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeTruthy()
-    expect(screen.getByText('Frontend scaffold owned by Vy')).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Topic' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Discover' })).toBeTruthy()
   })
 })
