@@ -23,8 +23,6 @@ export interface SuccessCriterion {
   criterion_id: string
   description: string
   required: boolean
-  check_type: string
-  expected: Record<string, unknown>
 }
 
 export interface LearningContract {
@@ -60,13 +58,23 @@ export interface KnowledgeGraph {
   nodes: KnowledgeNode[]
 }
 
+export interface MCQOption {
+  option_id: string
+  text: string
+}
+
+export interface MCQContent {
+  question: string
+  options: MCQOption[]
+}
+
 export interface Challenge {
   challenge_id: string
   type: AssessmentType
   title: string
   instructions: string
-  initial_state: Record<string, unknown>
   success_criteria: SuccessCriterion[]
+  mcq: MCQContent | null
 }
 
 export interface LearningSession {
@@ -74,6 +82,7 @@ export interface LearningSession {
   contract: LearningContract
   graph: KnowledgeGraph
   challenge: Challenge
+  source: DataSource
   status: SessionStatus
   started_at: string
   deadline_at: string
@@ -257,4 +266,12 @@ export interface AssessmentRequest {
   goal_version: number
   answer?: string | null
   selected_option_id?: string | null
+}
+
+export interface LessonContent {
+  node_id: string
+  title: string
+  explanation: string
+  examples: string[]
+  key_takeaways: string[]
 }

@@ -1,7 +1,10 @@
 from typing import Any
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
+
+DataSource = Literal["ai", "fixture"]
 
 class SuccessCriterion(BaseModel):
     criterion_id: str

@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.common import SuccessCriterion
+from app.schemas.common import DataSource, SuccessCriterion
 from app.schemas.evidence import Challenge
 
 
@@ -68,7 +68,7 @@ class DiscoverResponse(BaseModel):
     message: str
     options: list[DiscoveryOption]
     blind_spots: list[BlindSpot]
-    source: Literal["ai", "fixture"]
+    source: DataSource
 
 
 class DiagnoseRequest(BaseModel):
@@ -87,7 +87,7 @@ class DiagnoseResponse(BaseModel):
     questions: list[DiagnosticQuestion]
     mastery_estimates: dict[str, float]
     blind_spots: list[BlindSpot]
-    source: Literal["ai", "fixture"]
+    source: DataSource
 
 
 class ContractRequest(BaseModel):
@@ -103,4 +103,4 @@ class ContractResponse(BaseModel):
     contract: LearningContract
     graph: KnowledgeGraph
     challenge: Challenge
-    source: Literal["ai", "fixture"]
+    source: DataSource

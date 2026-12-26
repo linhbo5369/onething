@@ -8,6 +8,7 @@ from app.schemas.discovery import (
     KnowledgeGraph,
 )
 from app.schemas.evidence import Challenge
+from app.schemas.common import DataSource
 
 
 class LearningSession(BaseModel):
@@ -15,6 +16,9 @@ class LearningSession(BaseModel):
     contract: LearningContract
     graph: KnowledgeGraph
     challenge: Challenge
+
+    source: DataSource
+
     status: Literal[
         "active", "expired", "completed"
     ] = "active"
@@ -81,4 +85,19 @@ class CompleteNodeRequest(BaseModel):
     graph_version: int = Field(ge=1)
     mastery_estimate: float | None = Field(
         default=None, ge=0, le=1
+    )
+
+class LessonContent(BaseModel):
+    node_id: str = Field(min_length=1)
+
+    title: str = Field(min_length=1)
+
+    explanation: str = Field(min_length=1)
+
+    examples: list[str] = Field(
+        default_factory=list
+    )
+
+    key_takeaways: list[str] = Field(
+        min_length=1
     )
