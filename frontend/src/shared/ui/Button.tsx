@@ -1,6 +1,13 @@
 import type { ButtonHTMLAttributes } from 'react'
 
-type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger'
+type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'ghost'
+  | 'danger'
+  | 'pastel'
+
 type ButtonSize = 'sm' | 'md' | 'lg'
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -10,11 +17,18 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
-  primary: 'border-transparent bg-primary text-on-primary hover:bg-on-surface-variant',
-  secondary: 'border-transparent bg-secondary text-on-secondary hover:bg-tertiary',
-  outline: 'border-outline-variant bg-transparent text-on-surface hover:bg-surface-container-low',
-  ghost: 'border-transparent bg-transparent text-on-surface hover:bg-surface-container-low',
-  danger: 'border-transparent bg-error text-on-error hover:bg-on-error-container',
+  primary:
+    'border-transparent bg-primary text-on-primary hover:bg-on-surface-variant',
+  secondary:
+    'border-transparent bg-secondary text-on-secondary hover:bg-tertiary',
+  outline:
+    'border-outline-variant bg-transparent text-on-surface hover:bg-surface-container-low',
+  ghost:
+    'border-transparent bg-transparent text-on-surface hover:bg-surface-container-low',
+  danger:
+    'border-transparent bg-error text-on-error hover:bg-on-error-container',
+  pastel:
+    'border-transparent bg-pastel-aqua text-on-pastel-aqua hover:bg-tertiary-container',
 }
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -40,5 +54,12 @@ export function Button({
     className,
   ].filter(Boolean).join(' ')
 
-  return <button {...props} type={type} disabled={disabled} className={classes} />
+  return (
+    <button
+      {...props}
+      type={type}
+      disabled={disabled}
+      className={classes}
+    />
+  )
 }

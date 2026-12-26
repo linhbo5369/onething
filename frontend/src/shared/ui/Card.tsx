@@ -6,9 +6,9 @@ export type CardProps = HTMLAttributes<HTMLElement> & {
 }
 
 const variantClasses = {
-  default: 'border-transparent bg-surface-container-lowest shadow-sm',
-  outlined: 'border-outline-variant bg-surface-container-lowest',
-  muted: 'border-transparent bg-surface-container-low',
+  default: 'bg-surface-container-lowest',
+  outlined: 'bg-surface-container-lowest',
+  muted: 'bg-surface-container-low',
 } satisfies Record<NonNullable<CardProps['variant']>, string>
 
 export function Card({
@@ -18,7 +18,7 @@ export function Card({
   ...props
 }: CardProps) {
   const classes = [
-    'rounded-tile border p-5 text-on-surface sm:p-6',
+    'rounded-card p-5 text-on-surface sm:p-6',
     variantClasses[variant],
     className,
   ].filter(Boolean).join(' ')

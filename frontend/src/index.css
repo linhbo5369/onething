@@ -92,6 +92,7 @@
   --font-body: "Instrument Sans", sans-serif;
   --font-mono: "Spline Sans Mono", monospace;
   --radius-gadget: 28px;
+  --radius-card: 24px;
   --radius-tile: 18px;
   --radius-pill: 9999px;
 }
