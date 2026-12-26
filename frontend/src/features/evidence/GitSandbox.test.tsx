@@ -59,7 +59,10 @@ it('loads the initial sandbox state', async () => {
     render(<GitSandbox {...props} />)
 
     expect(
-        await screen.findByText('Current branch: main'),
+        await screen.findByText((_, element) =>
+            element?.tagName === 'P' &&
+            /^Current branch:\s*main$/.test(element.textContent?.trim() ?? '')
+        ),
     ).toBeTruthy()
 
     expect(submitGitAction).toHaveBeenCalledWith(
@@ -83,7 +86,10 @@ it('creates a branch and displays the updated state', async () => {
 
     render(<GitSandbox {...props} />)
 
-    await screen.findByText('Current branch: main')
+    await screen.findByText((_, element) =>
+        element?.tagName === 'P' &&
+        /^Current branch:\s*main$/.test(element.textContent?.trim() ?? '')
+    )
 
     fireEvent.change(
         screen.getByRole('textbox', { name: 'New branch name' }),
@@ -368,7 +374,10 @@ it('reloads sandbox when the goal version changes', async () => {
 
     const { rerender } = render(<GitSandbox {...props} />)
 
-    await screen.findByText('Current branch: main')
+    await screen.findByText((_, element) =>
+        element?.tagName === 'P' &&
+        /^Current branch:\s*main$/.test(element.textContent?.trim() ?? '')
+    )
 
     rerender(<GitSandbox {...props} goalVersion={2} />)
 

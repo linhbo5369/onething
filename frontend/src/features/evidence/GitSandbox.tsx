@@ -152,11 +152,23 @@ function GitSandboxForm({
     }
 
     return (
-        <section aria-label="Git Sandbox">
-            <h2>Git Sandbox</h2>
+        <section aria-label="Git Sandbox" className="flex min-w-0 flex-col gap-4 rounded-gadget bg-surface-container p-4 sm:p-6">
+            <h2 className="font-display text-xl font-bold text-on-surface"
+            >
+                Git Playground
+            </h2>
 
-            {error && <p role="alert">{error}</p>}
-            {busy && <p role="status">Processing...</p>}
+            {error && (
+                <p role="alert" className="rounded-tile bg-error-container p-3 text-sm text-error">
+                    {error}
+                </p>
+            )}
+
+            {busy && (
+                <p role="status" className="text-sm text-on-surface-variant">
+                    Processing...
+                </p>
+            )}
 
             {!state && !busy && (
                 <button disabled={stale} onClick={() => void execute('status')}>
@@ -165,106 +177,152 @@ function GitSandboxForm({
             )}
 
             {state && (
-                <fieldset disabled={busy || stale}>
-                    <legend>Repository actions</legend>
+                <fieldset disabled={busy || stale} className="grid min-w-0 gap-4">
+                    <legend className="mb-3 font-display text-sm font-semibold text-on-surface-variant">
+                        Repository actions
+                    </legend>
 
-                    <p>Current branch: {state.current_branch}</p>
+                    <div className="grid min-w-0 gap-3 rounded-tile bg-surface-container-lowest p-4">
+                        <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            Current branch:
+                            <span className="rounded-pill bg-pastel-aqua px-3 py-1 font-mono text-xs font-medium text-on-pastel-aqua">
+                                {state.current_branch}
+                            </span>
+                        </p>
+                        <input
+                            className="min-h-11 w-full rounded-tile bg-surface-container-low px-4 text-sm text-on-surface placeholder:text-on-surface-variant disabled:opacity-50"
+                            aria-label="New branch name"
+                            value={branchName}
+                            onChange={e => setBranchName(e.target.value)}
+                            placeholder="Branch name"
+                        />
 
-                    <input
-                        aria-label="New branch name"
-                        value={branchName}
-                        onChange={e => setBranchName(e.target.value)}
-                        placeholder="Branch name"
-                    />
-
-                    <button
-                        disabled={!branchName.trim()}
-                        onClick={() => void execute('create_branch', {
-                            branch_name: branchName.trim(),
-                        })}
-                    >
-                        Create branch
-                    </button>
-
-                    <h3>Branches</h3>
-
-                    {state.branches.map(branch => (
                         <button
-                            key={branch}
-                            disabled={branch === state.current_branch}
-                            onClick={() => void execute('switch_branch', {
-                                branch_name: branch,
+                            className="min-h-11 rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-colors hover:bg-on-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
+                            disabled={!branchName.trim()}
+                            onClick={() => void execute('create_branch', {
+                                branch_name: branchName.trim(),
                             })}
                         >
-                            Switch to {branch}
+                            Create branch
                         </button>
-                    ))}
 
-                    <h3>Working tree</h3>
+                        <h3 className="font-display text-base font-semibold">
+                            Branches
+                        </h3>
 
-                    {Object.entries(state.working_tree)
-                        .filter(([file]) =>
-                            !state.staged_files.includes(file),
-                        )
-                        .map(([file, status]) => (
-                            <div key={file}>
-                                <span>{file} — {status}</span>
+                        {state.branches.map(branch => (
+                            <button
+                                className="min-h-9 rounded-pill bg-surface-container-low px-4 py-2 text-sm font-semibold text-on-surface hover:bg-pastel-butter disabled:cursor-not-allowed disabled:opacity-50"
+                                key={branch}
+                                disabled={branch === state.current_branch}
+                                onClick={() => void execute('switch_branch', {
+                                    branch_name: branch,
+                                })}
+                            >
+                                Switch to {branch}
+                            </button>
+                        ))}
 
-                                <button onClick={() =>
-                                    void execute('stage', {
-                                        files: [file],
-                                    })
-                                }>
-                                    Stage {file}
+                    </div>
+
+                    <div className="grid min-w-0 gap-3 rounded-tile bg-surface-container-lowest p-4">
+                        <h3 className="font-display text-base font-semibold">
+                            Working tree
+                        </h3>
+
+                        {Object.entries(state.working_tree)
+                            .filter(([file]) =>
+                                !state.staged_files.includes(file),
+                            )
+                            .map(([file, status]) => (
+                                <div key={file} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-container-low p-3">
+                                    <span className="break-all font-mono text-sm">
+                                        {file} — {status}
+                                    </span>
+
+                                    <button
+                                        className="rounded-pill bg-pastel-butter px-3 py-2 text-xs font-semibold text-on-pastel-butter hover:bg-pastel-aqua disabled:opacity-50"
+                                        onClick={() =>
+                                            void execute('stage', {
+                                                files: [file],
+                                            })
+                                        }>
+                                        Stage {file}
+                                    </button>
+                                </div>
+                            ))}
+
+                    </div>
+
+                    <div className="grid min-w-0 gap-3 rounded-tile bg-surface-container-lowest p-4">
+                        <h3 className="font-display text-base font-semibold">
+                            Staging area
+                        </h3>
+
+                        {state.staged_files.map(file => (
+                            <div key={file} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-container-low p-3">
+                                <span className="break-all font-mono text-sm">
+                                    {file}
+                                </span>
+
+                                <button
+                                    className="rounded-pill bg-surface-container px-3 py-2 text-xs font-semibold text-on-surface hover:bg-pastel-aqua disabled:opacity-50"
+                                    onClick={() =>
+                                        void execute('unstage', {
+                                            files: [file],
+                                        })
+                                    }>
+                                    Unstage {file}
                                 </button>
                             </div>
                         ))}
 
-                    <h3>Staging area</h3>
+                        <input
+                            className="min-h-11 w-full rounded-tile bg-surface-container-low px-4 text-sm text-on-surface placeholder:text-on-surface-variant disabled:opacity-50"
+                            aria-label="Commit message"
+                            value={message}
+                            onChange={e => setMessage(e.target.value)}
+                            placeholder="Commit message"
+                        />
 
-                    {state.staged_files.map(file => (
-                        <div key={file}>
-                            <span>{file}</span>
+                        <button
+                            className="min-h-11 rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-on-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
+                            disabled={
+                                !message.trim() ||
+                                state.staged_files.length === 0
+                            }
+                            onClick={() => void execute('commit', {
+                                message: message.trim(),
+                            })}
+                        >
+                            Commit staged files
+                        </button>
 
-                            <button onClick={() =>
-                                void execute('unstage', {
-                                    files: [file],
-                                })
-                            }>
-                                Unstage {file}
-                            </button>
-                        </div>
-                    ))}
+                    </div>
 
-                    <input
-                        aria-label="Commit message"
-                        value={message}
-                        onChange={e => setMessage(e.target.value)}
-                        placeholder="Commit message"
-                    />
+                    <div className="grid min-w-0 gap-3 rounded-tile bg-surface-container-lowest p-4">
+                        <h3 className="font-display text-base font-semibold">
+                            Commit history
+                        </h3>
+
+                        {state.commits.map((commit, index) => (
+                            <div key={index} className="rounded-lg bg-surface-container-low p-3">
+                                <p className="break-words text-sm font-semibold">
+                                    {commit.message} ({commit.branch})
+                                </p>
+                                <p className="break-all font-mono text-xs text-on-surface-variant">
+                                    {commit.files.join(', ')}
+                                </p>
+                            </div>
+                        ))}
+
+                    </div>
 
                     <button
-                        disabled={
-                            !message.trim() ||
-                            state.staged_files.length === 0
-                        }
-                        onClick={() => void execute('commit', {
-                            message: message.trim(),
-                        })}
+                        className="justify-self-end rounded-pill px-3 py-2 text-sm font-medium text-on-surface-variant hover:bg-surface-container-low disabled:opacity-50"
+                        onClick={() => void execute('reset')}
                     >
-                        Commit staged files
-                    </button>
-
-                    <h3>Commit history</h3>
-
-                    {state.commits.map((commit, index) => (
-                        <div key={index}>
-                            <p>{commit.message} ({commit.branch})</p>
-                            <p>{commit.files.join(', ')}</p>
-                        </div>
-                    ))}
-
-                    <button onClick={() => void execute('reset')}>
                         Reset sandbox
                     </button>
 
