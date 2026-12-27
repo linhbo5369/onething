@@ -1,12 +1,20 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '../../shared/api/client'
-import type { ProofOfLearning } from '../../shared/api/types'
+import type {
+    LearningSession,
+    ProofOfLearning,
+} from '../../shared/api/types'
+import { getLearningSession } from '../learning/learningApi'
 import { getProofRecord } from './evidenceApi'
 import { ProofDetails, ProofRecordView } from './ProofRecordView'
 
 vi.mock('./evidenceApi', () => ({
     getProofRecord: vi.fn(),
+}))
+
+vi.mock('../learning/learningApi', () => ({
+    getLearningSession: vi.fn(),
 }))
 
 const proof: ProofOfLearning = {
@@ -39,6 +47,49 @@ const contract = {
         description: 'Recognize FIFO behavior.',
         required: true,
     }],
+}
+
+const session: LearningSession = {
+    session_id: 'session-1',
+    contract: {
+        contract_id: 'contract-1',
+        contract_version: 1,
+        goal_version: 1,
+        topic: 'Data structures',
+        agreed_goal: proof.agreed_goal,
+        time_budget_minutes: 20,
+        assessment_reserve_minutes: 5,
+        required_node_ids: [],
+        challenge_id: 'mcq-fifo',
+        success_criteria: contract.success_criteria,
+    },
+    graph: {
+        contract_id: 'contract-1',
+        goal_version: 1,
+        graph_version: 1,
+        nodes: [],
+    },
+    challenge: {
+        challenge_id: 'mcq-fifo',
+        type: 'mcq',
+        title: 'FIFO assessment',
+        instructions: 'Select the correct answer.',
+        success_criteria: contract.success_criteria,
+        mcq: {
+            question: 'Which structure follows FIFO?',
+            options: [
+                { option_id: 'stack', text: 'Stack' },
+                { option_id: 'queue', text: 'Queue' },
+            ],
+        },
+    },
+    source: 'fixture',
+    status: 'completed',
+    started_at: '2026-12-26T03:40:00Z',
+    deadline_at: '2026-12-26T04:00:00Z',
+    remaining_seconds: 0,
+    current_node_id: null,
+    evidence_ids: ['evidence-1'],
 }
 
 afterEach(() => {
@@ -89,7 +140,7 @@ describe('ProofRecordView', () => {
 
         expect(await screen.findByText('You correctly selected Queue.')).toBeTruthy()
         expect(screen.getByRole('heading', { name: proof.agreed_goal })).toBeTruthy()
-        expect(screen.getByText('fifo')).toBeTruthy()
+        expect(screen.getByText('Criterion 1')).toBeTruthy()
         expect(screen.queryByText('Implement a queue using two stacks.')).toBeNull()
     })
 })
@@ -185,11 +236,111 @@ describe('ProofDetails', () => {
         ).toBeTruthy()
 
         expect(screen.getByText('1/1')).toBeTruthy()
-        expect(screen.getByText('fifo')).toBeTruthy()
+        expect(screen.getByText('Criterion 1')).toBeTruthy()
         expect(screen.getByText('You correctly selected Queue.')).toBeTruthy()
-
+        
         expect(
             screen.queryByText('Recognize FIFO behavior.'),
         ).toBeNull()
     })
+})
+
+describe('Proof criterion resolution', () => {
+    it('loads criterion descriptions when no contract prop is provided', async () => {
+        vi.mocked(getProofRecord).mockResolvedValue(proof)
+        vi.mocked(getLearningSession).mockResolvedValue(session)
+
+        render(<ProofRecordView recordId="record-1" />)
+
+        expect(
+            await screen.findByText('Recognize FIFO behavior.'),
+        ).toBeTruthy()
+
+        expect(getLearningSession).toHaveBeenCalledWith(
+            'session-1',
+            expect.any(AbortSignal),
+        )
+
+        expect(screen.queryByText('Criterion 1')).toBeNull()
+        expect(screen.queryByText('fifo')).toBeNull()
+    })
+
+    it('preserves the proof when session lookup fails', async () => {
+        vi.mocked(getProofRecord).mockResolvedValue(proof)
+
+        vi.mocked(getLearningSession).mockRejectedValue(
+            new ApiRequestError(
+                'Session not found.',
+                'SESSION_NOT_FOUND',
+                404,
+            ),
+        )
+
+        await act(async () => {
+            render(<ProofRecordView recordId="record-1" />)
+        })
+
+        expect(
+            await screen.findByText('You correctly selected Queue.'),
+        ).toBeTruthy()
+
+        expect(screen.getByText('Criterion 1')).toBeTruthy()
+        expect(screen.getByText('Outcome: Passed')).toBeTruthy()
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it.each([
+        [
+            'session',
+            {
+                ...session,
+                session_id: 'different-session',
+            },
+        ],
+        [
+            'challenge',
+            {
+                ...session,
+                challenge: {
+                    ...session.challenge,
+                    challenge_id: 'different-challenge',
+                },
+            },
+        ],
+        [
+            'goal version',
+            {
+                ...session,
+                contract: {
+                    ...session.contract,
+                    goal_version: 2,
+                },
+            },
+        ],
+    ] as const)(
+        'does not use criterion descriptions from a mismatched %s',
+        async (_field, mismatchedSession) => {
+            vi.mocked(getProofRecord).mockResolvedValue(proof)
+
+            vi.mocked(getLearningSession).mockResolvedValue(
+                mismatchedSession,
+            )
+
+            await act(async () => {
+                render(<ProofRecordView recordId="record-1" />)
+            })
+
+            expect(
+                await screen.findByText('Criterion 1'),
+            ).toBeTruthy()
+
+            expect(
+                screen.getByText('You correctly selected Queue.'),
+            ).toBeTruthy()
+
+            expect(
+                screen.queryByText('Recognize FIFO behavior.'),
+            ).toBeNull()
+        },
+    )
 })
