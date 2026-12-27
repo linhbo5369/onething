@@ -7,6 +7,7 @@ import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { CriteriaList } from '../../shared/ui/CriteriaList'
 import { useDiscoveryFlow } from './discoveryFlowState'
+import { AIProgress } from '../../shared/ui/AIProgress'
 
 export function ContractPage() {
   const { contractResponse } = useDiscoveryFlow()
@@ -147,7 +148,9 @@ export function ContractPage() {
 
           {error && <p role="alert" className="text-error">{error}</p>}
 
-          {loading && <p role="status">Starting your session...</p>}
+          {loading && (
+            <AIProgress message="Starting your learning session…" />
+          )}
 
           <div className="flex flex-wrap items-center gap-4">
             {!loading && (

@@ -14,6 +14,7 @@ import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { Input } from '../../shared/ui/Input'
+import { AIProgress } from '../../shared/ui/AIProgress'
 
 const knowledgeLevels: { value: KnowledgeLevel; label: string }[] = [
   { value: 'beginner', label: 'New to this' },
@@ -193,7 +194,9 @@ export function HomePage() {
         </form>
       </Card>
 
-      {loading && <p role="status" className="text-center text-on-surface-variant">Finding useful options for your session…</p>}
+      {loading && (
+        <AIProgress message="AI is preparing your learning content. This may take a moment." />
+      )}
 
       {error && (
         <Card as="section" variant="muted" aria-labelledby="discovery-error-title" className="grid gap-3">
