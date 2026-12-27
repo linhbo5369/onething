@@ -5,6 +5,7 @@ import { Badge } from '../../shared/ui/Badge'
 import { Card } from '../../shared/ui/Card'
 import { buildProofRows } from './buildProofRows'
 import { getProofRecord } from './evidenceApi'
+import { getLearningSession } from '../learning/learningApi'
 
 type ContractSnapshot = {
     session_id: string
@@ -39,9 +40,9 @@ export function ProofDetails({ proof, contract }: ProofDetailsProps) {
     const rows =
         contract && matchingContract
             ? buildProofRows(contract.success_criteria, proof.evidence)
-            : proof.evidence.map(item => ({
+            : proof.evidence.map((item, index) => ({
                 criterion_id: item.criterion_id,
-                description: item.criterion_id,
+                description: `Criterion ${index + 1}`,
                 evidence: item,
             }))
 
@@ -177,7 +178,11 @@ export function ProofDetails({ proof, contract }: ProofDetailsProps) {
 
 type LoadState =
     | { status: 'loading' }
-    | { status: 'ready'; proof: ProofOfLearning }
+    | {
+        status: 'ready'
+        proof: ProofOfLearning
+        resolvedContract?: ContractSnapshot
+    }
     | { status: 'error'; message: string }
 
 type RecordViewProps = {
@@ -191,13 +196,51 @@ function RecordLoader({ recordId, contract }: RecordViewProps) {
     useEffect(() => {
         const controller = new AbortController()
 
-        getProofRecord(recordId, controller.signal)
-            .then(proof => {
-                if (!controller.signal.aborted) {
-                    setState({ status: 'ready', proof })
+        async function loadRecord() {
+            try {
+                const proof = await getProofRecord(
+                    recordId,
+                    controller.signal,
+                )
+
+                if (controller.signal.aborted) return
+
+                setState({
+                    status: 'ready',
+                    proof,
+                })
+
+                if (contract) return
+
+                try {
+                    const session = await getLearningSession(
+                        proof.session_id,
+                        controller.signal,
+                    )
+
+                    if (controller.signal.aborted) return
+
+                    const matchesProof =
+                        session.session_id === proof.session_id &&
+                        session.challenge.challenge_id === proof.challenge_id &&
+                        session.contract.goal_version === proof.goal_version
+
+                    if (!matchesProof) return
+
+                    setState({
+                        status: 'ready',
+                        proof,
+                        resolvedContract: {
+                            session_id: session.session_id,
+                            challenge_id: session.challenge.challenge_id,
+                            goal_version: session.contract.goal_version,
+                            success_criteria: session.challenge.success_criteria,
+                        },
+                    })
+                } catch {
+                    // Keep the saved proof if session details are unavailable.
                 }
-            })
-            .catch((error: unknown) => {
+            } catch (error: unknown) {
                 if (controller.signal.aborted) return
 
                 const message =
@@ -206,10 +249,13 @@ function RecordLoader({ recordId, contract }: RecordViewProps) {
                         : 'Unable to load this proof record.'
 
                 setState({ status: 'error', message })
-            })
+            }
+        }
+
+        void loadRecord()
 
         return () => controller.abort()
-    }, [recordId])
+    }, [recordId, contract])
 
     if (state.status === 'loading') {
         return (
@@ -248,8 +294,10 @@ function RecordLoader({ recordId, contract }: RecordViewProps) {
 
     return (
         <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-8">
-            <ProofDetails proof={state.proof} contract={contract} />
-        </div>
+            <ProofDetails
+                proof={state.proof}
+                contract={contract ?? state.resolvedContract}
+            />        </div>
     )
 }
 
