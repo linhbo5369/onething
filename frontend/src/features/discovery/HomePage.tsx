@@ -45,6 +45,14 @@ export function HomePage() {
   const [error, setError] = useState('')
   const submitting = useRef(false)
 
+  function clearGeneratedFlow() {
+    setResult(null)
+    setSelectedOption(null)
+    setDiagnosis(null)
+    setContractResponse(null)
+    setError('')
+  }
+
   async function discover(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting.current) return
@@ -97,7 +105,7 @@ export function HomePage() {
         mastery_estimates: {},
       })
 
-      if (response.challenge.type !== 'mcq') {
+      if (response.challenge.type !== 'mcq' && response.challenge.type !== 'git') {
         setError('This assessment is not supported yet. Please try again.')
         return
       }
@@ -138,8 +146,7 @@ export function HomePage() {
             value={topic}
             onChange={(event) => {
               setTopic(event.target.value)
-              setResult(null)
-              setError('')
+              clearGeneratedFlow()
             }}
             required
             maxLength={1000}
@@ -155,8 +162,7 @@ export function HomePage() {
                 value={knowledgeLevel}
                 onChange={(event) => {
                   setKnowledgeLevel(event.target.value as KnowledgeLevel)
-                  setResult(null)
-                  setError('')
+                  clearGeneratedFlow()
                 }}
                 disabled={loading}
                 className="min-h-11 w-full cursor-pointer rounded-lg border border-outline-variant bg-surface-container-lowest px-3.5 text-base text-on-surface focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:cursor-not-allowed disabled:opacity-60"
@@ -175,8 +181,7 @@ export function HomePage() {
                 value={duration}
                 onChange={(event) => {
                   setDuration(Number(event.target.value))
-                  setResult(null)
-                  setError('')
+                  clearGeneratedFlow()
                 }}
                 disabled={loading}
                 className="min-h-11 w-full cursor-pointer rounded-lg border border-outline-variant bg-surface-container-lowest px-3.5 text-base text-on-surface focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:cursor-not-allowed disabled:opacity-60"
