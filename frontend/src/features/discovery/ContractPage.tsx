@@ -2,10 +2,11 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, ApiRequestError } from '../../shared/api/client'
 import type { LearningSession } from '../../shared/api/types'
+import { rememberSessionId } from '../../shared/api/learningHistory'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { CriteriaList } from '../../shared/ui/CriteriaList'
-import { useDiscoveryFlow } from './DiscoveryFlowContext'
+import { useDiscoveryFlow } from './discoveryFlowState'
 
 export function ContractPage() {
   const { contractResponse } = useDiscoveryFlow()
@@ -50,6 +51,7 @@ export function ContractPage() {
         throw new Error('Missing session ID')
       }
 
+      rememberSessionId(session.session_id)
       navigate(`/learn?session_id=${encodeURIComponent(session.session_id)}`)
     } catch (failure) {
       setError(

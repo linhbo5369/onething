@@ -5,6 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import logging
+
+logger = logging.getLogger(__name__)
+
 from pathlib import Path
 from typing import TypeVar
 
@@ -207,10 +211,28 @@ async def _generate_structured_operation(
                 raise LLMError("invalid_output", "The LLM returned blank output.")
             try:
                 return response_model.model_validate_json(content)
-            except (ValidationError, ValueError, json.JSONDecodeError):
+            except ValidationError as error:
+                diagnostics = [
+                    {"loc": item["loc"], "type": item["type"]}
+                    for item in error.errors(
+                        include_input=False,
+                        include_context=False,
+                    )
+                ]
+                logger.warning(
+                    "LLM output validation failed: model=%s diagnostics=%s",
+                    response_model.__name__,
+                    diagnostics,
+                )
                 raise LLMError(
                     "invalid_output",
                     "The LLM returned output that did not match the required schema.",
+                ) from None
+            except ValueError:
+                logger.warning("LLM output parsing failed")
+                raise LLMError(
+                    "invalid_output",
+                    "The LLM returned invalid JSON.",
                 ) from None
 
         raise LLMError("provider_unavailable", "The LLM provider is unavailable.")

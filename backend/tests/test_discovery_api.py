@@ -568,3 +568,32 @@ def test_generated_mcq_contract_supports_assessment_and_proof(
 
     assert record.status_code == 200
     assert record.json() == passed.json()
+
+def test_discovery_accepts_generated_output_without_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_generation(
+        monkeypatch,
+        {
+            "needs_clarification": False,
+            "message": "Choose a practical path.",
+            "options": [
+                {
+                    "option_id": "path-1",
+                    "title": "Foundations",
+                    "description": "Learn the core ideas.",
+                    "suggested_minutes": 20,
+                    "learning_outcome": "Explain the essentials.",
+                }
+            ],
+            "blind_spots": [],
+        },
+    )
+
+    response = client.post(
+        "/api/discover",
+        json={"topic": "Cornell notes", "time_budget_minutes": 20},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["source"] == "ai"

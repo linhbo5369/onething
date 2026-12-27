@@ -1,9 +1,16 @@
+import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { readLatestRecordId, rememberRecordId } from '../../shared/api/learningHistory'
 import { ProofRecordView } from '../evidence/ProofRecordView'
 
 export function RecordPage() {
   const [searchParams] = useSearchParams()
-  const recordId = searchParams.get('record_id')?.trim()
+  const requestedRecordId = searchParams.get('record_id')?.trim() || null
+  const recordId = requestedRecordId || readLatestRecordId()
+
+  useEffect(() => {
+    if (requestedRecordId) rememberRecordId(requestedRecordId)
+  }, [requestedRecordId])
 
   if (!recordId) {
     return (
@@ -11,7 +18,7 @@ export function RecordPage() {
         <h1 className="font-display text-3xl font-bold">
           Proof of Learning
         </h1>
-        <p>No proof record was specified. Open a link with a record_id.</p>
+        <p>No proof record yet. Complete an assessment to create one.</p>
         <Link className="font-semibold underline" to="/">
           Back to Home
         </Link>

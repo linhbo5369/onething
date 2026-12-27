@@ -1,53 +1,43 @@
-import { createContext, useContext, useState } from 'react'
-import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import { useState } from 'react'
+import type { ReactNode } from 'react'
 import type {
   ContractResponse,
   DiagnoseResponse,
   DiscoveryOption,
   KnowledgeLevel,
+  DiscoverResponse,
 } from '../../shared/api/types'
-
-interface DiscoveryFlowContextValue {
-  topic: string
-  setTopic: Dispatch<SetStateAction<string>>
-  knowledgeLevel: KnowledgeLevel
-  setKnowledgeLevel: Dispatch<SetStateAction<KnowledgeLevel>>
-  durationMinutes: number
-  setDurationMinutes: Dispatch<SetStateAction<number>>
-  selectedOption: DiscoveryOption | null
-  setSelectedOption: Dispatch<SetStateAction<DiscoveryOption | null>>
-  diagnosis: DiagnoseResponse | null
-  setDiagnosis: Dispatch<SetStateAction<DiagnoseResponse | null>>
-  contractResponse: ContractResponse | null
-  setContractResponse: Dispatch<SetStateAction<ContractResponse | null>>
-  resetFlow: () => void
-}
-
-const DiscoveryFlowContext = createContext<DiscoveryFlowContextValue | null>(null)
-
-const defaultTopic = ''
-const defaultKnowledgeLevel: KnowledgeLevel = 'unknown'
-const defaultDurationMinutes = 30
+import { DiscoveryFlowContext } from './discoveryFlowState'
 
 interface DiscoveryFlowProviderProps {
   children: ReactNode
 }
 
-export function DiscoveryFlowProvider({ children }: DiscoveryFlowProviderProps) {
-  const [topic, setTopic] = useState(defaultTopic)
-  const [knowledgeLevel, setKnowledgeLevel] = useState(defaultKnowledgeLevel)
-  const [durationMinutes, setDurationMinutes] = useState(defaultDurationMinutes)
-  const [selectedOption, setSelectedOption] = useState<DiscoveryOption | null>(null)
-  const [diagnosis, setDiagnosis] = useState<DiagnoseResponse | null>(null)
-  const [contractResponse, setContractResponse] = useState<ContractResponse | null>(null)
+export function DiscoveryFlowProvider({
+  children,
+}: DiscoveryFlowProviderProps) {
+  const [topic, setTopic] = useState('')
+  const [knowledgeLevel, setKnowledgeLevel] =
+    useState<KnowledgeLevel>('unknown')
+  const [durationMinutes, setDurationMinutes] = useState(30)
+  const [selectedOption, setSelectedOption] =
+    useState<DiscoveryOption | null>(null)
+  const [diagnosis, setDiagnosis] =
+    useState<DiagnoseResponse | null>(null)
+  const [contractResponse, setContractResponse] =
+    useState<ContractResponse | null>(null)
+
+  const [discoveryResult, setDiscoveryResult] =
+    useState<DiscoverResponse | null>(null)
 
   function resetFlow() {
-    setTopic(defaultTopic)
-    setKnowledgeLevel(defaultKnowledgeLevel)
-    setDurationMinutes(defaultDurationMinutes)
+    setTopic('')
+    setKnowledgeLevel('unknown')
+    setDurationMinutes(30)
     setSelectedOption(null)
     setDiagnosis(null)
     setContractResponse(null)
+    setDiscoveryResult(null)
   }
 
   return (
@@ -66,19 +56,11 @@ export function DiscoveryFlowProvider({ children }: DiscoveryFlowProviderProps) 
         contractResponse,
         setContractResponse,
         resetFlow,
+        discoveryResult,
+        setDiscoveryResult,
       }}
     >
       {children}
     </DiscoveryFlowContext.Provider>
   )
-}
-
-export function useDiscoveryFlow(): DiscoveryFlowContextValue {
-  const context = useContext(DiscoveryFlowContext)
-
-  if (context === null) {
-    throw new Error('useDiscoveryFlow must be used within a DiscoveryFlowProvider')
-  }
-
-  return context
 }

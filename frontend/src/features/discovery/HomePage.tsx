@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useDiscoveryFlow } from './DiscoveryFlowContext'
+import { useDiscoveryFlow } from './discoveryFlowState'
 import { api, ApiRequestError } from '../../shared/api/client'
 import type {
   DiscoverRequest,
@@ -37,8 +37,9 @@ export function HomePage() {
     setSelectedOption,
     setDiagnosis,
     setContractResponse,
+    discoveryResult: result,
+    setDiscoveryResult: setResult,
   } = useDiscoveryFlow()
-  const [result, setResult] = useState<DiscoverResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
@@ -56,7 +57,6 @@ export function HomePage() {
     submitting.current = true
     setLoading(true)
     setError('')
-    setResult(null)
     setSelectedOption(null)
     setDiagnosis(null)
     setContractResponse(null)
@@ -135,7 +135,11 @@ export function HomePage() {
             name="topic"
             placeholder="For example, reading a balance sheet"
             value={topic}
-            onChange={(event) => setTopic(event.target.value)}
+            onChange={(event) => {
+              setTopic(event.target.value)
+              setResult(null)
+              setError('')
+            }}
             required
             maxLength={1000}
             disabled={loading}
@@ -148,7 +152,11 @@ export function HomePage() {
                 id="knowledge-level"
                 name="knowledge_level"
                 value={knowledgeLevel}
-                onChange={(event) => setKnowledgeLevel(event.target.value as KnowledgeLevel)}
+                onChange={(event) => {
+                  setKnowledgeLevel(event.target.value as KnowledgeLevel)
+                  setResult(null)
+                  setError('')
+                }}
                 disabled={loading}
                 className="min-h-11 w-full cursor-pointer rounded-lg border border-outline-variant bg-surface-container-lowest px-3.5 text-base text-on-surface focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -164,7 +172,11 @@ export function HomePage() {
                 id="session-duration"
                 name="time_budget_minutes"
                 value={duration}
-                onChange={(event) => setDuration(Number(event.target.value))}
+                onChange={(event) => {
+                  setDuration(Number(event.target.value))
+                  setResult(null)
+                  setError('')
+                }}
                 disabled={loading}
                 className="min-h-11 w-full cursor-pointer rounded-lg border border-outline-variant bg-surface-container-lowest px-3.5 text-base text-on-surface focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-secondary disabled:cursor-not-allowed disabled:opacity-60"
               >
