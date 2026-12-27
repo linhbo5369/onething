@@ -283,6 +283,90 @@ def test_replan_client_cannot_increase_time(
     assert response.session.graph == session.graph
 
 
+def test_difficulty_mastery_change_without_path_change_explains_update(
+    service, session
+):
+    response = service.replan_session(
+        session.session_id,
+        make_request(
+            session,
+            trigger="difficulty",
+            node_id="repo",
+            mastery_estimate=0.4,
+        ),
+    )
+
+    assert response.outcome == "replanned"
+    assert response.reason == (
+        "Your difficulty feedback updated the mastery estimate; "
+        "the existing learning path remains suitable."
+    )
+    assert get_node(response.session, "repo").mastery_estimate == 0.4
+    assert response.session.graph.graph_version == session.graph.graph_version + 1
+
+
+def test_difficulty_without_graph_change_explains_unchanged_path(
+    service, session
+):
+    response = service.replan_session(
+        session.session_id,
+        make_request(session, trigger="difficulty"),
+    )
+
+    assert response.outcome == "unchanged"
+    assert response.reason == (
+        "The existing learning path remains suitable under the "
+        "current priorities and time budget."
+    )
+    assert response.session.graph.graph_version == session.graph.graph_version
+
+
+def test_difficulty_path_change_explains_adjustment(
+    service, session
+):
+    response = service.replan_session(
+        session.session_id,
+        make_request(
+            session,
+            trigger="difficulty",
+            remaining_minutes=25,
+        ),
+    )
+
+    assert response.outcome == "replanned"
+    assert response.skipped_node_ids == ["pr"]
+    assert response.reason == (
+        "The learning path was adjusted under the current priorities "
+        "and time budget."
+    )
+    assert response.session.graph.graph_version == session.graph.graph_version + 1
+
+
+def test_difficulty_infeasible_does_not_persist_mastery_or_graph(
+    service, store, session
+):
+    original = session.model_copy(deep=True)
+    response = service.replan_session(
+        session.session_id,
+        make_request(
+            session,
+            trigger="difficulty",
+            node_id="repo",
+            mastery_estimate=0.4,
+            remaining_minutes=20,
+        ),
+    )
+
+    assert response.outcome == "needs_negotiation"
+    assert response.reason == (
+        "The required learning and assessment cannot fit in the "
+        "remaining time. Add 1 minute to continue."
+    )
+    assert response.suggested_extra_minutes == 1
+    assert response.session == original
+    assert store.get_session(session.session_id) == original
+
+
 def test_replan_mastery_only_increments_version(
     service, store, session
 ):

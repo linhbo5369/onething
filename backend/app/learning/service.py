@@ -387,13 +387,23 @@ class SessionService:
         )
 
         if not decision.feasible:
+            extension_unit = (
+                "minute" if decision.suggested_extra_minutes == 1 else "minutes"
+            )
+            reason = (
+                "The required learning and assessment cannot fit in the "
+                f"remaining time. Add {decision.suggested_extra_minutes} "
+                f"{extension_unit} to continue."
+                if request.trigger == "difficulty"
+                else (
+                    "The remaining time is insufficient for the required "
+                    "learning and assessment."
+                )
+            )
             return ReplanResponse(
                 session=session,
                 outcome="needs_negotiation",
-                reason=(
-                    "The remaining time is insufficient for the required "
-                    "learning and assessment."
-                ),
+                reason=reason,
                 skipped_node_ids=[
                     node.node_id
                     for node in session.graph.nodes
@@ -429,14 +439,39 @@ class SessionService:
 
         self.store.save_session(session)
 
-        return ReplanResponse(
-            session=session,
-            outcome="replanned" if changed else "unchanged",
-            reason=(
+        if request.trigger == "difficulty":
+            path_changed = statuses_changed or current_node_changed
+            if mastery_changed and path_changed:
+                reason = (
+                    "Your difficulty feedback updated the mastery estimate "
+                    "and adjusted the learning path."
+                )
+            elif mastery_changed:
+                reason = (
+                    "Your difficulty feedback updated the mastery estimate; "
+                    "the existing learning path remains suitable."
+                )
+            elif path_changed:
+                reason = (
+                    "The learning path was adjusted under the current "
+                    "priorities and time budget."
+                )
+            else:
+                reason = (
+                    "The existing learning path remains suitable under the "
+                    "current priorities and time budget."
+                )
+        else:
+            reason = (
                 "The learning plan was updated."
                 if changed
                 else "The learning plan is unchanged."
-            ),
+            )
+
+        return ReplanResponse(
+            session=session,
+            outcome="replanned" if changed else "unchanged",
+            reason=reason,
             skipped_node_ids=[
                 node.node_id
                 for node in session.graph.nodes

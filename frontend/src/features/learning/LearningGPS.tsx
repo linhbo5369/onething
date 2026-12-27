@@ -7,6 +7,7 @@ interface LearningGPSProps {
   onReplan: (options: {
     trigger: 'manual' | 'difficulty'
     node_id?: string
+    mastery_estimate?: number
     remaining_minutes?: number
   }) => Promise<unknown>
   onExtend: (options: { extra_minutes: number }) => Promise<unknown>
@@ -40,7 +41,10 @@ export function LearningGPS({ session, isMutating, onReplan, onExtend }: Learnin
     setRequestError(null)
     const response = await onReplan({
       trigger,
-      ...(trigger === 'difficulty' && activeNode ? { node_id: activeNode.node_id } : {}),
+      ...(trigger === 'difficulty' && activeNode ? {
+        node_id: activeNode.node_id,
+        mastery_estimate: Math.max(0, Math.round((activeNode.mastery_estimate - 0.2) * 100) / 100),
+      } : {}),
       ...(budget === undefined ? {} : { remaining_minutes: budget }),
     })
     setResult(isReplanResponse(response) ? response : null)

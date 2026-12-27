@@ -60,7 +60,7 @@ export function KnowledgeGraph({ nodes, selectedNodeId, onSelectNode }: Knowledg
           {nodes.filter(node => node.required && node.status === 'completed').length}
           {' / '}
           {nodes.filter(node => node.required).length}
-          {' complete'}
+          {' required complete'}
         </span>
       </div>
 
