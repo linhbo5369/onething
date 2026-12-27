@@ -31,6 +31,8 @@ from app.store import store
 
 router = APIRouter(tags=["discovery"])
 logger = logging.getLogger(__name__)
+class _DiscoveryGeneration(DiscoverResponse):
+    source: Literal["ai", "fixture"] = "ai"
 
 _SAFE_SCHEMA_FIELDS = {
     "agreed_goal",
@@ -319,7 +321,7 @@ async def discover(request: DiscoverRequest) -> DiscoverResponse | JSONResponse:
                 "Use topic-appropriate options, and respect the learner's selected time budget."
             ),
             user_prompt=request.model_dump_json(),
-            response_model=DiscoverResponse,
+                response_model=_DiscoveryGeneration,
         )
         result = generated.model_copy(deep=True, update={"source": "ai"})
         if request.time_budget_minutes is not None:
@@ -328,7 +330,20 @@ async def discover(request: DiscoverRequest) -> DiscoverResponse | JSONResponse:
                 for option in result.options
             ]
         return result
-    except (LLMError, ValidationError, ValueError):
+    except LLMError as error:
+        logger.warning(
+            "Discovery generation failed: code=%s",
+            error.code,
+        )
+        return _safe_generation_error()
+    except ValidationError as error:
+        logger.warning(
+            "Discovery schema validation failed: diagnostics=%s",
+            _safe_schema_diagnostics(error),
+        )
+        return _safe_generation_error()
+    except ValueError:
+        logger.warning("Discovery validation failed")
         return _safe_generation_error()
 
 

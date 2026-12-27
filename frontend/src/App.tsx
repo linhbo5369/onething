@@ -1,5 +1,10 @@
 import { NavLink, Route, Routes } from 'react-router-dom'
 import { BookOpen, Compass, FileCheck2, Lightbulb } from 'lucide-react'
+import { HomePage } from './features/discovery/HomePage'
+import { DiscoveryFlowProvider } from './features/discovery/DiscoveryFlowContext'
+import { ContractPage } from './features/discovery/ContractPage'
+import { LearningWorkspace } from './features/learning/LearningWorkspace'
+import { RecordPage } from './features/discovery/RecordPage'
 
 type WorkspacePage = {
   title: string
@@ -56,42 +61,44 @@ function Workspace({ page }: { page: WorkspacePage }) {
 
 function App() {
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <DiscoveryFlowProvider>
+      <div className="flex min-h-screen flex-col bg-background">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-6 px-6 py-5 sm:px-8">
-        <NavLink className="font-display text-lg font-bold tracking-tight text-on-surface" to="/">
-          OneThing
-        </NavLink>
-        <nav aria-label="Main navigation" className="flex flex-wrap justify-end gap-1">
-          {[
-            { to: '/', label: 'Discover' },
-            { to: '/contract', label: 'Contract' },
-            { to: '/learn', label: 'Learn' },
-            { to: '/record', label: 'Evidence' },
-          ].map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              className={({ isActive }) =>
-                `cursor-pointer rounded-full px-3 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-secondary-container hover:text-on-secondary-container ${isActive ? 'bg-primary text-on-primary' : 'text-on-surface-variant'}`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-      </header>
-      <Routes>
-        <Route path="/" element={<Workspace page={pages.discovery} />} />
-        <Route path="/contract" element={<Workspace page={pages.contract} />} />
-        <Route path="/learn" element={<Workspace page={pages.learn} />} />
-        <Route path="/record" element={<Workspace page={pages.record} />} />
-        <Route path="*" element={<Workspace page={pages.discovery} />} />
-      </Routes>
-      <footer className="mx-auto w-full max-w-5xl px-6 pb-6 text-xs text-on-surface-variant sm:px-8">
-        Make one useful thing possible, one focused session at a time.
-      </footer>
-    </div>
+          <NavLink className="font-display text-lg font-bold tracking-tight text-on-surface" to="/">
+            OneThing
+          </NavLink>
+          <nav aria-label="Main navigation" className="flex flex-wrap justify-end gap-1">
+            {[
+              { to: '/', label: 'Discover' },
+              { to: '/contract', label: 'Contract' },
+              { to: '/learn', label: 'Learn' },
+              { to: '/record', label: 'Evidence' },
+            ].map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                className={({ isActive }) =>
+                  `cursor-pointer rounded-full px-3 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-secondary-container hover:text-on-secondary-container ${isActive ? 'bg-primary text-on-primary' : 'text-on-surface-variant'}`
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+        </header>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/contract" element={<ContractPage />} />
+          <Route path="/learn" element={<LearningWorkspace />} />
+          <Route path="/record" element={<RecordPage />} />
+          <Route path="*" element={<Workspace page={pages.discovery} />} />
+        </Routes>
+        <footer className="mx-auto w-full max-w-5xl px-6 pb-6 text-xs text-on-surface-variant sm:px-8">
+          Make one useful thing possible, one focused session at a time.
+        </footer>
+      </div>
+    </DiscoveryFlowProvider>
   )
 }
 

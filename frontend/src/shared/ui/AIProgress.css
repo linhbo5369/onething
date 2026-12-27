@@ -1,0 +1,22 @@
+.ai-progress-segment {
+  width: 40%;
+  animation: onething-ai-progress 1.8s linear infinite;
+}
+
+@keyframes onething-ai-progress {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-progress-segment {
+    left: 30%;
+    animation: none;
+    transform: none;
+  }
+}

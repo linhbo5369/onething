@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { KnowledgeNode, ProofOfLearning } from '../../shared/api/types'
+import { readLatestSessionId, rememberSessionId, rememberRecordId } from '../../shared/api/learningHistory'
 import { KnowledgeGraph } from './KnowledgeGraph'
 import { LearningGPS } from './LearningGPS'
 import { LearningLesson } from './LearningLesson'
@@ -23,10 +24,17 @@ function HomeLink() {
 export function LearningWorkspace() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const sessionId = searchParams.get('session_id')?.trim() || null
+  const sessionId = searchParams.get('session_id')?.trim() || readLatestSessionId()
   const sessionState = useLearningSession(sessionId)
   const [selection, setSelection] = useState<{ sessionId: string; nodeId: string } | null>(null)
   const selectionRef = useRef(selection)
+  const loadedSessionId = sessionState.status === 'ready'
+    ? sessionState.session.session_id
+    : null
+
+  useEffect(() => {
+    if (loadedSessionId) rememberSessionId(loadedSessionId)
+  }, [loadedSessionId])
 
   function selectNode(nextSelection: { sessionId: string; nodeId: string } | null) {
     selectionRef.current = nextSelection
@@ -79,6 +87,8 @@ export function LearningWorkspace() {
     ) {
       return
     }
+
+    rememberRecordId(proof.record_id)
 
     if (proof.status !== 'passed') {
       return
