@@ -129,6 +129,23 @@ def test_success_uses_deepseek_chat_completions_and_validates(monkeypatch):
     assert "Return only a valid JSON object" in call["messages"][0]["content"]
     assert fake.close_calls == 1
 
+def test_custom_output_token_limit_is_forwarded(monkeypatch):
+    fake = FakeClient([FakeCompletion('{"answer":"ok"}')])
+    configure(monkeypatch, fake)
+
+    result = run(
+        generate_structured(
+            system_prompt="Be useful.",
+            user_prompt="Answer.",
+            response_model=Result,
+            max_tokens=8192,
+        )
+    )
+
+    assert result == Result(answer="ok")
+    assert len(fake.chat.completions.calls) == 1
+    assert fake.chat.completions.calls[0]["max_tokens"] == 8192
+    assert fake.close_calls == 1
 
 def test_client_initialization_failure_is_safe(monkeypatch):
     configure(monkeypatch, FakeClient([]))
