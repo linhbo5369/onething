@@ -24,10 +24,11 @@ describe('LearningGPS', () => {
   it('sends difficulty and a reduced budget without changing the session deadline, showing backend details', async () => {
     const replan = vi.fn().mockResolvedValue(response('replanned'))
     const session = makeSession()
+    session.graph.nodes[0].mastery_estimate = 0.6
     render(<LearningGPS session={session} isMutating={false} onReplan={replan} onExtend={vi.fn()} />)
     fireEvent.change(screen.getByLabelText(/Replanning budget/), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: 'This feels difficult' }))
-    await waitFor(() => expect(replan).toHaveBeenCalledWith({ trigger: 'difficulty', node_id: 'repo', remaining_minutes: 5 }))
+    await waitFor(() => expect(replan).toHaveBeenCalledWith({ trigger: 'difficulty', node_id: 'repo', mastery_estimate: 0.4, remaining_minutes: 5 }))
     expect(session.deadline_at).toBe(new Date(120_000).toISOString())
     expect(await screen.findByText('Replanned')).toBeTruthy()
     expect(screen.getByText('Backend says replanned.')).toBeTruthy()
@@ -35,6 +36,22 @@ describe('LearningGPS', () => {
       screen.getByText('Deferred:').parentElement?.textContent
     ).toContain('Deferred: Branches')
     expect(screen.getByText('Graph v7')).toBeTruthy()
+  })
+
+  it.each([0, 0.1] as const)('clamps difficulty mastery from %s to zero', async mastery => {
+    const replan = vi.fn().mockResolvedValue(response('unchanged'))
+    const session = makeSession()
+    session.graph.nodes[0].mastery_estimate = mastery
+    render(<LearningGPS session={session} isMutating={false} onReplan={replan} onExtend={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'This feels difficult' }))
+    await waitFor(() => expect(replan).toHaveBeenCalledWith({ trigger: 'difficulty', node_id: 'repo', mastery_estimate: 0 }))
+  })
+
+  it('does not send a mastery estimate for manual replan', async () => {
+    const replan = vi.fn().mockResolvedValue(response('unchanged'))
+    render(<LearningGPS session={makeSession()} isMutating={false} onReplan={replan} onExtend={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Replan' }))
+    await waitFor(() => expect(replan).toHaveBeenCalledWith({ trigger: 'manual' }))
   })
 
   it.each(['unchanged', 'needs_negotiation'] as const)('renders the actual %s outcome', async outcome => {
