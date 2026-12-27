@@ -376,6 +376,15 @@ This scenario demonstrates that the learning architecture is not limited to Git.
 
 Fixture-based demonstrations and live AI-generated content must be clearly distinguished.
 
+## Demo Scope & Validation
+
+- **Live AI workflow:** Discovery, Contract Generation, Dynamic Lessons, MCQ Assessment, and Proof of Learning were successfully validated on the deployed Render application.
+- **Interactive Git Sandbox:** Branch management, staging, selective commits, and evidence-based assessment are demonstrated using a controlled local Git fixture.
+- **Adaptive Learning GPS:** Replanning and preservation of learning goals, practice state, and assessment evidence are covered by automated integration tests.
+- **Release validation:** All 502 automated tests passed (350 backend and 152 frontend), together with linting, dependency checks, and production build verification.
+
+The product demonstration combines live AI-generated learning experiences with deterministic Git practice scenarios to showcase adaptive learning and reliable assessment.
+
 ## Current MVP Limitations
 
 OneThing is a hackathon MVP with deliberately constrained scope.
