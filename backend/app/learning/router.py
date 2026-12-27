@@ -1,3 +1,14 @@
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import HTTPException
+from fastapi.responses import RedirectResponse
+
+from app.schemas.learning import LearningSession
+from app.store import store
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
@@ -148,3 +159,49 @@ async def get_lesson(
 
     except SessionError as error:
         return session_error_response(error)
+
+@router.get("/demo/git", include_in_schema=False)
+async def create_git_demo():
+    if os.getenv("DEMO_ACCESS_ENABLED", "").strip().lower() != "true":
+        raise HTTPException(status_code=404)
+
+    fixture_path = (
+        Path(__file__).resolve().parents[3]
+        / "fixtures"
+        / "git_session.json"
+    )
+
+    data = json.loads(
+        fixture_path.read_text(encoding="utf-8")
+    )
+
+    now = datetime.now(timezone.utc)
+    session_id = str(uuid4())
+    duration = data["contract"]["time_budget_minutes"]
+
+    session = LearningSession(
+        session_id=session_id,
+        contract=data["contract"],
+        graph=data["graph"],
+        challenge=data["challenge"],
+        source="fixture",
+        started_at=now,
+        deadline_at=now + timedelta(minutes=duration),
+        remaining_seconds=duration * 60,
+        current_node_id="repo",
+    )
+
+    store.save_session(session)
+
+    store.initialize_practice(
+        session_id,
+        session.challenge.initial_state,
+        session.challenge.challenge_id,
+        session.contract.goal_version,
+    )
+
+    return RedirectResponse(
+        url=f"/learn?session_id={session_id}",
+        status_code=303,
+        headers={"Cache-Control": "no-store"},
+    )
