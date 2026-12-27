@@ -84,6 +84,7 @@ async def generate_structured(
     system_prompt: str,
     user_prompt: str,
     response_model: type[T],
+    max_tokens: int = _MAX_TOKENS,
 ) -> T:
     """Generate and validate a structured response using DeepSeek Chat Completions."""
     from app.security.concurrency import (
@@ -108,6 +109,7 @@ async def generate_structured(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             response_model=response_model,
+            max_tokens=max_tokens,
         )
     finally:
         if acquired:
@@ -119,6 +121,7 @@ async def _generate_structured_operation(
     system_prompt: str,
     user_prompt: str,
     response_model: type[T],
+    max_tokens: int = _MAX_TOKENS,
 ) -> T:
     from app.security.budget import (
         LLM_GLOBAL_REQUEST_BUDGET,
@@ -173,7 +176,7 @@ async def _generate_structured_operation(
                         {"role": "user", "content": user_prompt},
                     ],
                     response_format={"type": "json_object"},
-                    max_tokens=_MAX_TOKENS,
+                    max_tokens=max_tokens,
                 )
             except LLMError:
                 raise

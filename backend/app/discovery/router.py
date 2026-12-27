@@ -321,7 +321,7 @@ async def discover(request: DiscoverRequest) -> DiscoverResponse | JSONResponse:
                 "Use topic-appropriate options, and respect the learner's selected time budget."
             ),
             user_prompt=request.model_dump_json(),
-                response_model=_DiscoveryGeneration,
+            response_model=_DiscoveryGeneration,
         )
         result = generated.model_copy(deep=True, update={"source": "ai"})
         if request.time_budget_minutes is not None:
@@ -397,10 +397,12 @@ async def create_contract(request: ContractRequest) -> PublicContractResponse | 
                 "Mark a realistic required-node set. "
                 "Required nodes and all their prerequisites must fit in the "
                 "learning time after the assessment reserve. "
-                "Do not create Git simulation state."
+                "Do not create Git simulation state. "
+                "Keep descriptions concise and avoid redundant explanations."
             ),
             user_prompt=request.model_dump_json(),
             response_model=_ContractGeneration,
+            max_tokens=8192,
         )
         internal = _build_contract_response(request, generated)
         store.save_contract(internal)
