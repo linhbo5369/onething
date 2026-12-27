@@ -413,8 +413,9 @@ OneThing is a hackathon MVP with deliberately constrained scope.
 
 - [API Contract](docs/api_contract.md)
 - [NOVA Usage](docs/NOVA_USAGE.md)
-- [Discovery NOVA Log](docs/nova/vy.md)
-- [Practice and DevOps NOVA Log](docs/nova/practice-evidence-devops.md)
+- [Learning GPS and Workspace — Linh](docs/nova/linh.md)
+- [Discovery and Learning Contract — Vy](docs/nova/vy.md)
+- [Practice, Evidence and DevOps — Oanh](docs/nova/practice-evidence-devops.md)
 
 ---
 
